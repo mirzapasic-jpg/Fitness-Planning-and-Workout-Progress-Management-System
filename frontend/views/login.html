@@ -1,14 +1,7 @@
-﻿<section class="auth card">
+<section class="auth card">
   <span class="eyebrow">Welcome back</span>
   <h1>Time to show up.</h1>
-  <p class="muted">Log in to your fitness planning demo.</p>
-  <div class="demo-note">
-    Mock authentication only; no PHP, JWT, or secure accounts.<br />User:
-    <strong>user@forma.demo</strong><br />Admin:
-    <strong>admin@forma.demo</strong><br />Public demo password:
-    <strong>Demo123!</strong><br />Registered and admin-created demo users use
-    the same public password. Reloading resets the demo.
-  </div>
+  <p class="muted">Log in to your fitness account.</p>
   <form id="loginForm">
     <label for="loginEmail">Email</label
     ><input
@@ -17,7 +10,7 @@
       type="email"
       required
       autocomplete="username"
-    /><label for="loginPassword">Demo password</label
+    /><label for="loginPassword">Password</label
     ><input
       id="loginPassword"
       name="password"
@@ -28,5 +21,5 @@
     <p id="authError" class="error" role="alert"></p>
     <button type="submit">Log in</button>
   </form>
-  <p>New here? <a href="#register">Create a demo account</a></p>
+  <p>New here? <a href="#register">Create an account</a></p>
 </section>

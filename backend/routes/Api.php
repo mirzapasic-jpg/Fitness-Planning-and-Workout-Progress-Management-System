@@ -27,25 +27,84 @@ function apiBody(): array
 
 function registerCrudRoutes(string $path, string $serviceClass): void
 {
-    Flight::route('GET /api/' . $path, function () use ($serviceClass) {
-        Flight::json((new $serviceClass())->getAll());
-    });
-    Flight::route('GET /api/' . $path . '/@id', function ($id) use ($serviceClass) {
-        $id = apiId($id);
-        Flight::json((new $serviceClass())->getById($id));
-    });
-    Flight::route('POST /api/' . $path, function () use ($serviceClass) {
-        $body = apiBody();
-        Flight::json((new $serviceClass())->create($body), 201);
-    });
-    Flight::route('PUT /api/' . $path . '/@id', function ($id) use ($serviceClass) {
-        $id = apiId($id);
-        $body = apiBody();
-        Flight::json((new $serviceClass())->update($id, $body));
-    });
-    Flight::route('DELETE /api/' . $path . '/@id', function ($id) use ($serviceClass) {
-        $id = apiId($id);
-        (new $serviceClass())->delete($id);
+    $middleware = [new AuthMiddleware(), new RoleMiddleware($path)];
+    $base = '/api/' . $path;
+    Flight::route('GET ' . $base, function () use ($path, $serviceClass) {
+        Flight::json(readRecords($path, $serviceClass));
+    })->addMiddleware($middleware);
+    Flight::route('GET ' . $base . '/@id', function ($id) use ($path, $serviceClass) {
+        Flight::json(readRecords($path, $serviceClass, apiId($id)));
+    })->addMiddleware($middleware);
+    Flight::route('POST ' . $base, function () use ($path, $serviceClass) {
+        Flight::json(changeRecord($path, $serviceClass, null, apiBody()), 201);
+    })->addMiddleware($middleware);
+    Flight::route('PUT ' . $base . '/@id', function ($id) use ($path, $serviceClass) {
+        Flight::json(changeRecord($path, $serviceClass, apiId($id), apiBody()));
+    })->addMiddleware($middleware);
+    Flight::route('DELETE ' . $base . '/@id', function ($id) use ($path, $serviceClass) {
+        changeRecord($path, $serviceClass, apiId($id), null);
         Flight::json(['message' => 'Record deleted.']);
-    });
+    })->addMiddleware($middleware);
+}
+
+function readRecords(string $path, string $serviceClass, ?int $id = null): array
+{
+    $connection = Database::connect();
+    $connection->beginTransaction();
+    try {
+        $service = new $serviceClass($connection);
+        $access = new RecordAccess($path, RequestLogMiddleware::$user, $connection);
+        $result = $id === null ? $access->filter($service->getAll()) : $service->getById($id);
+        if ($id !== null) {
+            $access->check($result);
+        }
+        $connection->commit();
+        return $result;
+    } catch (Throwable $exception) {
+        if ($connection->inTransaction()) {
+            $connection->rollBack();
+        }
+        throw $exception;
+    }
+}
+
+function changeRecord(string $path, string $serviceClass, ?int $id, ?array $body): ?array
+{
+    $connection = Database::connect();
+    $connection->beginTransaction();
+    try {
+        $user = RequestLogMiddleware::$user;
+        $service = new $serviceClass($connection);
+        $access = new RecordAccess($path, $user, $connection);
+        $existing = $id === null ? [] : $service->getById($id, true);
+        $access->check($existing, true);
+        if ($path === 'users' && $id === (int) $user['id'] &&
+            ($body === null || (array_key_exists('role', $body) && $body['role'] !== 'Admin'))) {
+            throw new RuntimeException('Access denied. Keep your current Admin account active.', 403);
+        }
+        $result = null;
+        if ($body === null) {
+            $service->delete($id);
+        } else {
+            if ($body === []) {
+                throw new InvalidArgumentException('Provide a nonempty JSON object.');
+            }
+            if ($id === null && $user['role'] === 'User' && in_array($path, ['workout-plans', 'workout-sessions'], true)) {
+                $body += ['user_id' => (int) $user['id']];
+            }
+            $access->check(array_replace($existing, $body), true);
+            if ($path === 'users') {
+                $result = $id === null ? $service->createAccount($body) : $service->updateAccount($id, $body);
+            } else {
+                $result = $id === null ? $service->create($body) : $service->update($id, $body);
+            }
+        }
+        $connection->commit();
+        return $result;
+    } catch (Throwable $exception) {
+        if ($connection->inTransaction()) {
+            $connection->rollBack();
+        }
+        throw $exception;
+    }
 }

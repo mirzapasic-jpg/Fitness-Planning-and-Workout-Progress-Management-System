@@ -1,5 +1,6 @@
 Options -Indexes
 RewriteEngine On
+SetEnvIf Authorization "^(.+)" HTTP_AUTHORIZATION=$1
 # Only documentation and the front controller are public backend files.
 RewriteRule ^docs/(?:index\.html|openapi\.yaml)?$ - [L]
 RewriteRule ^index\.php$ - [L]

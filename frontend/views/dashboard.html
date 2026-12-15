@@ -1,4 +1,4 @@
-﻿<section class="page-header">
+<section class="page-header">
   <div>
     <span class="eyebrow">Your training overview</span>
     <h1 id="greeting">Let's get stronger.</h1>
@@ -27,22 +27,9 @@
     <a href="#workout-plans">Manage your schedule →</a>
   </section>
   <section class="card">
-    <span class="eyebrow">Planned external API feature</span>
     <h2>Fuel your recovery</h2>
-    <p class="muted">
-      A future recipe discovery feature using TheMealDB will appear here, with
-      meal cards and ingredient details. API integration is planned for a later
-      milestone.
-    </p>
-    <span class="tag">Coming in a later milestone</span>
-  </section>
-  <section class="card">
-    <h2>A space to build momentum</h2>
-    <p class="muted">
-      This is a frontend demonstration. Sample workout dates are relative to
-      today. A completed workout means one training date; each logged exercise
-      adds sets and volume to that date.
-    </p>
-    <a href="#progress">See your progress →</a>
+    <p class="muted">Chicken recipe ideas from TheMealDB.</p>
+    <div id="recoveryMeals" aria-live="polite">Loading meal suggestions…</div>
+    <button id="retryMeals" class="secondary" data-action="retry-meals" hidden>Try recipes again</button>
   </section>
 </div>

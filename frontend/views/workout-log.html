@@ -1,4 +1,4 @@
-﻿<section class="page-header">
+<section class="page-header">
   <div>
     <span class="eyebrow">Every rep adds up</span>
     <h1>Workout log</h1>
@@ -10,8 +10,16 @@
 <section class="card">
   <h2>Training history</h2>
   <p class="muted">
-    One workout is one training date. Add a record for each completed exercise.
-    Weight is in kilograms; use 0 for bodyweight.
+    Add a workout session for a training date, then log each completed exercise.
+    Enter 0 kg for bodyweight exercises.
   </p>
   <div id="logTable"></div>
+</section>
+
+<section class="card">
+  <div class="actions">
+    <h2>Workout sessions</h2>
+    <button data-action="add" data-type="session">+ Add session</button>
+  </div>
+  <div id="sessionTable"></div>
 </section>

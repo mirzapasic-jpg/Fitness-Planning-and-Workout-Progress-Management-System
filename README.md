@@ -2,6 +2,62 @@
 
 Forma is a responsive single-page fitness dashboard for planning routines, managing an exercise library, recording training, and exploring progress.
 
+## Milestone 4 · Run Forma locally
+
+Forma is a single-page fitness planner for building routines, logging workouts, and tracking training progress. The SPA uses authenticated AJAX requests to the FlightPHP API, which stores data in MySQL.
+
+1. Start Apache and MySQL in XAMPP. Place the repository under the Apache document root and enable `mod_rewrite` and `AllowOverride All` for the project directory.
+2. For a fresh database, import `backend/database/fitness-planner.sql` in phpMyAdmin at <http://localhost/phpmyadmin/>. If you already imported the Milestone 2 or 3 database, keep it. Milestone 4 uses the same schema.
+3. Copy `backend/config/config.example.php` to `backend/config/config.php` if you are setting up a new installation. Set the local MySQL connection values. Generate a private JWT secret with `C:\xampp\php\php.exe -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'` and put the result in `jwt_secret`. Add that key to your existing config if you are upgrading. TheMealDB uses its educational key `1` by default. Set `meal_api_key` in the private config if using another key.
+4. Run `composer install --working-dir=backend` from the repository root. Composer installs FlightPHP and Firebase PHP-JWT. The backend needs PHP with PDO MySQL, cURL, OpenSSL, and mbstring.
+5. To enable the two local test accounts, run the commands below in PowerShell. The script only enables matching locked seed accounts. Use these accounts for local classroom testing.
+
+```powershell
+$env:FORMA_DEMO_PASSWORD = 'Demo123!'
+C:\xampp\php\php.exe backend/database/enable-demo-accounts.php
+```
+
+| Role | Local test email | Password used in the example |
+| --- | --- | --- |
+| User | `user@forma.demo` | `Demo123!` |
+| Admin | `admin@forma.demo` | `Demo123!` |
+
+- Frontend: [Forma SPA](http://localhost/MirzaPasic/Fitness-Planning-and-Workout-Progress-Management-System/frontend/).
+- Backend: [Forma API overview](http://localhost/MirzaPasic/Fitness-Planning-and-Workout-Progress-Management-System/backend/).
+- Swagger: [API documentation](http://localhost/MirzaPasic/Fitness-Planning-and-Workout-Progress-Management-System/backend/docs/). Execute `POST /api/auth/login`, copy the returned `token`, click **Authorize**, and paste the token. Try `GET /api/auth/me` to confirm the current user.
+- Change the local URL prefix if you use a different Apache directory. Serve `frontend/` and `backend/` from the same site so the relative API URL resolves.
+
+### Data and permissions
+
+| Entity | Relationship and UI |
+| --- | --- |
+| Users | Own workout plans and workout sessions. Admin manages accounts. Any user can edit their own profile. |
+| Exercises | Shared library referenced by plan exercises and exercise logs. Admin can edit the library. |
+| Workout plans | Belong to a user. Manage them under **Workout plans**. |
+| Plan exercises | Assign an exercise and its position and optional targets to a plan. Manage them under **Plan exercises**. |
+| Workout sessions | Belong to a user and can reference one of that user's plans. Manage them under **Workout log**. |
+| Exercise logs | Record an exercise, sets, reps and weight within a session. Manage them under **Training history**. |
+
+An Admin can manage records across users. A User can read the exercise library and manage records they own. For plan exercises and exercise logs, ownership comes from the parent plan and session. Registration creates a User. The API returns 401 for missing, invalid or expired authentication and 403 for authenticated requests blocked by a role or ownership rule. A token lasts one hour. The SPA keeps it in session storage for the current browser tab and clears it on logout.
+
+### Recipes, logs and tests
+
+**Fuel your recovery** calls `GET /api/meals/recovery`. The backend queries TheMealDB for chicken recipes, with a 3-second connection timeout and an 8-second total timeout. The dashboard displays up to three recipes with ingredient lists. A provider failure returns 503 and leaves the rest of the dashboard available.
+
+The backend creates `backend/logs/info.log` and `backend/logs/error.log` as needed. The info log records API requests and their final status, known user IDs and roles, successful sign-ins and registrations, and recipe fetches. The error log records failed sign-ins, 401/403 responses, database errors, unexpected errors and provider failures. Git ignores the logs, private config and Composer vendor files.
+
+Run the suites against an idle local development database:
+
+```powershell
+$env:FORMA_DEMO_PASSWORD = 'Demo123!'
+C:\xampp\php\php.exe tests/dao.php
+C:\xampp\php\php.exe tests/api.php
+```
+
+The browser suite uses Playwright and a Chromium browser. Install Playwright outside the project or point `FORMA_PLAYWRIGHT_PATH` at an existing installation. Set `FORMA_BROWSER` to a local Chromium executable if using one, then run `node tests/frontend.cjs`. Set `FORMA_URL` if your local project has another URL. See [testing results](docs/TESTING.md) for what was exercised.
+
+The sections below preserve the setup and feature notes for Milestones 1–3.
+
 ## Milestone 1
 
 Implemented: nine HTML views loaded through AJAX without full document reloads; workout plan, exercise and workout log CRUD; dashboard; interactive canvas charts; mock login/registration with User and Admin roles; editable profile; admin user/exercise management; and a six-entity draft ERD. Data is shared between pages, held in memory, and reset on reload. The initial demo is signed in as the sample User.
