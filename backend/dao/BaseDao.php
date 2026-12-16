@@ -21,9 +21,9 @@ abstract class BaseDao
         return $statement->fetchAll();
     }
 
-    public function getById(int $id): ?array
+    public function getById(int $id, bool $lock = false): ?array
     {
-        $statement = $this->connection->prepare("SELECT * FROM `{$this->table}` WHERE id = :id");
+        $statement = $this->connection->prepare("SELECT * FROM `{$this->table}` WHERE id = :id" . ($lock ? " FOR UPDATE" : ""));
         $statement->execute(['id' => $id]);
         $row = $statement->fetch();
         return $row === false ? null : $row;

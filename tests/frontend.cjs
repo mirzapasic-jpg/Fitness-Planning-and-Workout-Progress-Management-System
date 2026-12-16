@@ -1,533 +1,207 @@
-﻿/* Run: node tests/frontend.cjs. Requires Playwright in FORMA_PLAYWRIGHT_PATH,
-   or installed locally. Start an HTTP server on 127.0.0.1:8765 first. */
 const assert = require("node:assert/strict");
-const path = require("node:path");
 const { chromium } = require(process.env.FORMA_PLAYWRIGHT_PATH || "playwright");
-(async () => {
-  const browser = await chromium.launch({ channel: "msedge", headless: true });
-  const page = await browser.newPage({
-    viewport: { width: 1440, height: 1000 },
-  });
-  const errors = [],
-    failed = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  page.on("response", (r) => {
-    if (r.status() >= 400) failed.push(`${r.status()} ${r.url()}`);
-  });
-  let checks = 0;
-  const check = (value, message) => {
-    assert.ok(value, message);
-    checks++;
-    console.log("PASS", message);
-  };
-  const go = async (hash, id) => {
-    await page.evaluate((h) => (location.hash = h), hash);
-    await page.waitForSelector(id);
-  };
-  const clickAction = async (action, type) =>
-    page
-      .locator(`[data-action="${action}"][data-type="${type}"]`)
-      .first()
-      .click();
-  const save = async () => {
-    await page.locator("#editorForm button[type=submit]").click();
-    await page.waitForFunction(() => !document.querySelector("#editor").open);
-  };
-  const fill = async (name, value) =>
-    page.locator(`[name="${name}"]:visible`).fill(String(value));
-  const acceptDelete = async (row) => {
-    page.once("dialog", (d) => d.accept());
-    await row.locator("[data-action=delete]").click();
-  };
-  const rowText = async (id, text) =>
-    page.locator(`#${id} tbody tr`).filter({ hasText: text });
-  await page.goto(process.env.FORMA_BASE_URL || "http://127.0.0.1:8765/");
-  await page.waitForSelector("#dashboardStats .stat");
-  check(
-    await page
-      .locator("#dashboardStats .stat strong")
-      .allTextContents()
-      .then((x) => x.join("|") === "4|17|8,010 kg|3"),
-    "dashboard derives 4 workouts, 17 sets, 8010 kg and 3 plans",
-  );
-  await page.evaluate(() => (window.navigationMarker = 42));
-  await go("exercises", "#exerciseList");
-  check(
-    (await page.locator("#exerciseList tbody tr").count()) === 7,
-    "seven exercise fixtures render",
-  );
-  await page.locator("#exerciseSearch").fill("press");
-  check(
-    (await page.locator("#exerciseList tbody tr").count()) === 2,
-    "exercise search",
-  );
-  await page.locator("#muscleFilter").selectOption("Chest");
-  check(
-    (await page.locator("#exerciseList tbody tr").count()) === 1,
-    "combined search and muscle filter",
-  );
-  await page.locator("#exerciseSearch").fill("zzzzz");
-  check(
-    await page
-      .locator("#exerciseList")
-      .textContent()
-      .then((x) => x.includes("Nothing here")),
-    "empty search state",
-  );
-  await page.locator("#exerciseSearch").fill("");
-  await page.locator("#muscleFilter").selectOption("");
-  await clickAction("add", "exercise");
-  await fill("name", "   ");
-  await page.locator("#editorForm button[type=submit]").click();
-  check(
-    await page
-      .locator("#formError")
-      .textContent()
-      .then((t) => t.includes("at least two")),
-    "whitespace exercise rejected",
-  );
-  await fill("name", "Bench Press");
-  await page.locator("#editorForm button[type=submit]").click();
-  check(
-    await page
-      .locator("#formError")
-      .textContent()
-      .then((t) => t.includes("already exists")),
-    "duplicate exercise rejected",
-  );
-  await fill("name", "Test Row");
-  await page.locator("[name=muscle]").selectOption("Back");
-  await save();
-  let row = await rowText("exerciseList", "Test Row");
-  check((await row.count()) === 1, "exercise created");
-  await row.locator("[data-action=edit]").click();
-  await fill("name", "Test Row Updated");
-  await save();
-  check(
-    (await (await rowText("exerciseList", "Test Row Updated")).count()) === 1,
-    "exercise updated",
-  );
-  await (
-    await rowText("exerciseList", "Bench Press")
-  )
-    .locator("[data-action=delete]")
-    .click();
-  check(
-    await page
-      .locator("#notice")
-      .textContent()
-      .then((x) => x.includes("used in a plan")),
-    "referenced exercise deletion protected",
-  );
-  await go("workout-plans", "#planList");
-  await clickAction("add", "plan");
-  await fill("name", "Test Plan");
-  await page.locator("#editorForm button[type=submit]").click();
-  check(
-    await page
-      .locator("#formError")
-      .textContent()
-      .then((x) => x.includes("at least one exercise")),
-    "plan requires exercise assignment",
-  );
-  await page
-    .locator("fieldset label")
-    .filter({ hasText: "Test Row Updated" })
-    .locator("input")
-    .check();
-  await save();
-  let plan = page.locator("#planList article").filter({ hasText: "Test Plan" });
-  check((await plan.count()) === 1, "plan created");
-  await plan.locator("[data-action=view]").click();
-  check(
-    await page
-      .locator("#fields")
-      .textContent()
-      .then((x) => x.includes("Test Row Updated")),
-    "plan view shows assigned exercises",
-  );
-  await page.locator("[data-close]").first().click();
-  await plan.locator("[data-action=edit]").click();
-  await fill("name", "Updated Plan");
-  await save();
-  check(
-    await page
-      .locator("#planList")
-      .textContent()
-      .then((x) => x.includes("Updated Plan")),
-    "plan updated",
-  );
-  await go("workout-log", "#logTable");
-  await clickAction("add", "log");
-  await page
-    .locator("[name=exerciseId]")
-    .selectOption({ label: "Test Row Updated" });
-  await fill("sets", 2);
-  await fill("reps", 10);
-  await fill("weight", 20);
-  await save();
-  check(
-    (await page.locator("#logTable tbody tr").count()) === 6,
-    "workout record created from library",
-  );
-  row = await rowText("logTable", "Test Row Updated");
-  await row.locator("[data-action=edit]").click();
-  await fill("weight", 25);
-  await save();
-  check(
-    await row.textContent().then((x) => x.includes("25 kg")),
-    "workout record updated",
-  );
-  await go("progress", "#progressStats");
-  check(
-    await page
-      .locator("#progressStats .stat strong")
-      .allTextContents()
-      .then((x) => x[1] === "19" && x[2] === "8,510 kg"),
-    "progress recomputed from edited log",
-  );
-  check(
-    await page
-      .locator("#activityChart")
-      .getAttribute("aria-label")
-      .then((x) => x.includes("sets")),
-    "activity chart data accessible",
-  );
-  await page
-    .locator("#chartExercise")
-    .selectOption({ label: "Test Row Updated" });
-  await page.locator("#strengthChart").focus();
-  await page.keyboard.press("ArrowRight");
-  check(
-    await page
-      .locator("#strengthChartDetails")
-      .textContent()
-      .then((x) => x.includes("25 kg")),
-    "interactive strength chart selection and keyboard",
-  );
-  check(
-    await page
-      .locator("#personalRecords")
-      .textContent()
-      .then((x) => x.includes("25 kg")),
-    "personal records from shared logs",
-  );
-  await go("workout-log", "#logTable");
-  await acceptDelete(await rowText("logTable", "Test Row Updated"));
-  check(
-    (await page.locator("#logTable tbody tr").count()) === 5,
-    "workout deletion",
-  );
-  await go("workout-plans", "#planList");
-  plan = page.locator("#planList article").filter({ hasText: "Updated Plan" });
-  await acceptDelete(plan);
-  check(
-    (await page.locator("#planList article").count()) === 3,
-    "plan deletion",
-  );
-  await go("exercises", "#exerciseList");
-  row = await rowText("exerciseList", "Test Row Updated");
-  page.once("dialog", (d) => d.dismiss());
-  await row.locator("[data-action=delete]").click();
-  check((await row.count()) === 1, "delete cancellation preserves exercise");
-  await acceptDelete(row);
-  check(
-    (await page.locator("#exerciseList tbody tr").count()) === 7,
-    "exercise deletion after references removed",
-  );
-  await go("profile", "#profileData");
-  await page.locator("[data-action=profile]").click();
-  await fill("name", "Cancelled Name");
-  await page.locator("[data-close]").first().click();
-  check(
-    await page
-      .locator("#profileData")
-      .textContent()
-      .then((x) => !x.includes("Cancelled Name")),
-    "profile cancel",
-  );
-  await page.locator("[data-action=profile]").click();
-  await fill("goal", "Run a marathon");
-  await save();
-  check(
-    await page
-      .locator("#profileData")
-      .textContent()
-      .then((x) => x.includes("Run a marathon")),
-    "profile save",
-  );
-  check(
-    (await page.locator('nav a[href="#admin"]').count()) === 0,
-    "admin navigation hidden for User",
-  );
-  await go("admin", "#loginForm");
-  check(
-    (await page.locator("#loginForm").count()) === 1,
-    "direct admin route denied for User",
-  );
-  await fill("email", "admin@forma.demo");
-  await fill("password", "wrong");
-  await page.locator("#loginForm button").click();
-  check(
-    await page
-      .locator("#authError")
-      .textContent()
-      .then((x) => x.includes("demo account")),
-    "incorrect demo login rejected",
-  );
-  await fill("password", "Demo123!");
-  await page.locator("#loginForm button").click();
-  await page.waitForSelector("#dashboardStats");
-  await go("admin", "#usersTable");
-  check(
-    (await page.locator("#usersTable tbody tr").count()) === 2,
-    "Admin login and user list",
-  );
-  await clickAction("add", "user");
-  await fill("name", "Test User");
-  await fill("email", "test@forma.demo");
-  await save();
-  check(
-    (await page.locator("#usersTable tbody tr").count()) === 3,
-    "admin creates user",
-  );
-  row = await rowText("usersTable", "Test User");
-  await row.locator("[data-action=edit]").click();
-  await fill("name", "Updated User");
-  await save();
-  check(
-    (await (await rowText("usersTable", "Updated User")).count()) === 1,
-    "admin edits user",
-  );
-  await acceptDelete(await rowText("usersTable", "Updated User"));
-  check(
-    (await page.locator("#usersTable tbody tr").count()) === 2,
-    "admin deletes user",
-  );
-  row = await rowText("usersTable", "Sam Taylor");
-  await row.locator("[data-action=delete]").click();
-  check(
-    await page
-      .locator("#notice")
-      .textContent()
-      .then((x) => x.includes("active account")),
-    "admin self-delete protected",
-  );
-  await row.locator("[data-action=edit]").click();
-  await page.locator("[name=role]").selectOption("User");
-  await page.locator("#editorForm button[type=submit]").click();
-  check(
-    await page
-      .locator("#formError")
-      .textContent()
-      .then((x) => x.includes("own Admin role")),
-    "admin self-demotion protected",
-  );
-  await page.locator("[data-close]").first().click();
-  await clickAction("add", "exercise");
-  await fill("name", "Admin Movement");
-  await save();
-  check(
-    await page
-      .locator("#adminExercises")
-      .textContent()
-      .then((x) => x.includes("Admin Movement")),
-    "admin exercise creation",
-  );
-  await acceptDelete(await rowText("adminExercises", "Admin Movement"));
-  await page.locator("[data-action=logout]").click();
-  await page.waitForSelector("#loginForm");
-  await go("register", "#registerForm");
-  await fill("name", "New Athlete");
-  await fill("email", "new@forma.demo");
-  await fill("password", "Demo123!");
-  await fill("confirmation", "Mismatch!");
-  await page.locator("#registerForm button").click();
-  check(
-    await page
-      .locator("#authError")
-      .textContent()
-      .then((x) => x.includes("do not match")),
-    "password confirmation validation",
-  );
-  await fill("confirmation", "Demo123!");
-  await page.locator("#registerForm button").click();
-  await page.waitForSelector("#dashboardStats");
-  check(
-    await page
-      .locator("#dashboardStats .stat strong")
-      .allTextContents()
-      .then((x) => x[0] === "0" && x[1] === "0"),
-    "registration creates isolated User data",
-  );
-  await go("progress", "#progressStats");
-  check(
-    await page
-      .locator("#activityChartDetails")
-      .textContent()
-      .then((x) => x.includes("No workout data")),
-    "empty progress charts",
-  );
-  check(
-    await page.evaluate(() => window.navigationMarker === 42),
-    "SPA navigation preserves document context",
-  );
-  for (const width of [390, 768, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    for (const [route, selector] of [
-      ["dashboard", "#dashboardStats"],
-      ["exercises", "#exerciseList"],
-      ["workout-log", "#logTable"],
-      ["progress", "#progressStats"],
-      ["profile", "#profileData"],
-    ]) {
-      await go(route, selector);
-      check(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth,
-        ),
-        `${route} fits ${width}px viewport`,
-      );
-    }
+
+const root = (process.env.FORMA_URL ||
+  "http://localhost/MirzaPasic/Fitness-Planning-and-Workout-Progress-Management-System").replace(/\/$/, "");
+const password = process.env.FORMA_DEMO_PASSWORD;
+assert(password, "Set FORMA_DEMO_PASSWORD for the local Admin account.");
+const unique = Date.now().toString(36);
+const email = `student-${unique}@example.test`;
+const userPassword = "Browser-test-123!";
+const exercise = `M4 browser exercise ${unique}`;
+const plan = `M4 browser plan ${unique}`;
+const date = "2025-03-12";
+
+async function main() {
+  const browser = await chromium.launch({ executablePath: process.env.FORMA_BROWSER || undefined });
+  const page = await browser.newPage({ viewport: { width: 1350, height: 850 } });
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("dialog", (dialog) => dialog.accept());
+  const client = page.request;
+  let adminHeaders;
+
+  async function go(view, selector) {
+    await page.evaluate((name) => { location.hash = name; }, view);
+    await page.waitForURL(`**/#${view}`);
+    await page.locator(selector).waitFor();
+    await page.waitForFunction(() => !document.getElementById("app").hasAttribute("aria-busy"));
   }
-  await page.setViewportSize({ width: 390, height: 844 });
-  await page.screenshot({
-    path: path.join(require("node:os").tmpdir(), "forma-mobile.png"),
-    fullPage: true,
-  });
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await go("dashboard", "#dashboardStats");
-  await page.screenshot({
-    path: path.join(require("node:os").tmpdir(), "forma-desktop.png"),
-    fullPage: true,
-  });
-  await page.reload();
-  await page.waitForSelector("#dashboardStats");
-  check(
-    await page
-      .locator("#account")
-      .textContent()
-      .then((x) => x.includes("Alex Morgan")),
-    "reload restores sample data and user",
-  );
-  await go("progress", "#progressStats");
-  await go("dashboard", "#dashboardStats");
-  await go("progress", "#progressStats");
-  check(
-    await page
-      .locator("#activityChart")
-      .evaluate((c) => c.width > 0 && c.height > 0),
-    "charts reinitialize on repeated SPA entry",
-  );
-  // Native constraints are tested through validity, rather than bypassing browser submission.
-  await go("workout-log", "#logTable");
-  await clickAction("add", "log");
-  await fill("sets", 0);
-  check(
-    await page.locator("[name=sets]").evaluate((e) => !e.checkValidity()),
-    "zero sets rejected by native validation",
-  );
-  await fill("sets", 1.5);
-  check(
-    await page.locator("[name=sets]").evaluate((e) => !e.checkValidity()),
-    "fractional sets rejected",
-  );
-  await fill("weight", -1);
-  check(
-    await page.locator("[name=weight]").evaluate((e) => !e.checkValidity()),
-    "negative weight rejected",
-  );
-  await fill("date", "2099-01-01");
-  check(
-    await page.locator("[name=date]").evaluate((e) => !e.checkValidity()),
-    "future completed date rejected",
-  );
-  await page.locator("[data-close]").first().click();
-  // Confirm every remaining page is responsive, including authentication and admin.
-  await page.locator("[data-action=logout]").click();
-  await page.waitForSelector("#loginForm");
-  await page.setViewportSize({ width: 390, height: 844 });
-  check(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-    "login fits 390px viewport",
-  );
-  await go("register", "#registerForm");
-  check(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-    "registration fits 390px viewport",
-  );
-  await go("login", "#loginForm");
-  await fill("email", "admin@forma.demo");
-  await fill("password", "Demo123!");
-  await page.locator("#loginForm button").click();
-  await page.waitForSelector("#dashboardStats");
-  await go("admin", "#usersTable");
-  check(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-    "admin tables fit 390px viewport",
-  );
-  await go("workout-plans", "#planList");
-  check(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-    "plans fit 390px viewport",
-  );
-  await clickAction("add", "plan");
-  check(
-    await page
-      .locator("#editor")
-      .evaluate((e) => e.getBoundingClientRect().width <= innerWidth),
-    "editor dialog fits mobile viewport",
-  );
-  await page.locator("[data-close]").first().click();
-  // Template-fetch failure displays a recoverable error and Retry works.
-  await page.route("**/views/exercises.html", (route) => route.abort());
-  await page.evaluate(() => (location.hash = "exercises"));
-  await page.waitForSelector("[data-action=retry]");
-  check(
-    await page
-      .locator("#app")
-      .textContent()
-      .then((t) => t.includes("Unable to load")),
-    "template failure handled gracefully",
-  );
-  await page.unroute("**/views/exercises.html");
-  await page.locator("[data-action=retry]").click();
-  await page.waitForSelector("#exerciseList");
-  check(
-    (await page.locator("#exerciseList tbody tr").count()) === 7,
-    "retry restores template",
-  );
-  // XSS-like strings must remain text.
-  await clickAction("add", "exercise");
-  await fill("name", "<img src=x onerror=alert(1)>");
-  await save();
-  check(
-    (await page.locator("#exerciseList img").count()) === 0,
-    "user input escaped before HTML rendering",
-  );
-  await acceptDelete(
-    await rowText("exerciseList", "<img src=x onerror=alert(1)>"),
-  );
-  // The expected console error from the deliberately aborted fetch is not a JS exception.
-  check(errors.length === 0, `no JavaScript errors: ${errors.join("; ")}`);
-  check(failed.length === 0, `no failed HTTP resources: ${failed.join("; ")}`);
-  check(
-    (
-      await page.request.get(new URL("assets/favicon.svg", page.url()).href)
-    ).status() === 200,
-    "local favicon loads",
-  );
-  console.log(`RESULT: ${checks} checks passed.`);
-  await browser.close();
-})().catch((e) => {
-  console.error(e);
-  process.exit(1);
-});
+
+  async function form(id, values) {
+    const target = page.locator(id);
+    for (const [name, value] of Object.entries(values)) {
+      const field = target.locator(`[name="${name}"]`);
+      if (await field.evaluate((element) => element.tagName === "SELECT")) {
+        await field.selectOption(value);
+      } else {
+        await field.fill(value);
+      }
+    }
+    await target.locator("[type=submit]").click();
+  }
+
+  async function save(action, type, values, row = null) {
+    const target = row || page;
+    await target.locator(type ? `[data-action=${action}][data-type=${type}]` : `[data-action=${action}]`).first().click();
+    await form("#editorForm", values);
+    await page.locator("#editor").waitFor({ state: "hidden" });
+    await page.waitForFunction(() => !document.getElementById("app").hasAttribute("aria-busy"));
+  }
+
+  const row = (text) => page.getByRole("row").filter({ hasText: text });
+  async function remove(target, type) {
+    await target.locator(`[data-action=delete][data-type=${type}]`).click();
+    await target.waitFor({ state: "hidden" });
+  }
+
+  async function login(account, secret) {
+    await form("#loginForm", { email: account, password: secret });
+    await page.waitForURL("**/#dashboard");
+    await page.locator("#dashboardStats .stat").first().waitFor();
+  }
+
+  async function logout() {
+    await page.getByRole("button", { name: "Log out" }).click();
+    await page.locator("#loginForm").waitFor();
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("forma-token")), null);
+  }
+
+  try {
+    await page.goto(`${root}/frontend/#admin`);
+    await page.waitForURL("**/#login");
+    await form("#loginForm", { email: "admin@forma.demo", password: "wrong-password" });
+    await page.getByText("Incorrect email or password.").waitFor();
+    await login("admin@forma.demo", password);
+    adminHeaders = { Authorization: "Bearer " + await page.evaluate(() => sessionStorage.getItem("forma-token")) };
+    await go("admin", "#usersTable table");
+
+    const managedEmail = `managed-${unique}@example.test`;
+    await save("add", "user", { name: "Managed account", email: managedEmail, password: userPassword });
+    await row(managedEmail).waitFor();
+    await save("edit", "user", { name: "Edited managed account" }, row(managedEmail));
+    await row(managedEmail).getByText("Edited managed account").waitFor();
+    await remove(row(managedEmail), "user");
+
+    await save("add", "exercise", { name: exercise, muscle_group: "Back" });
+    await row(exercise).waitFor();
+    await save("edit", "exercise", { muscle_group: "Core" }, row(exercise));
+    await row(exercise).getByText("Core").waitFor();
+    await logout();
+    await go("register", "#registerForm");
+    await form("#registerForm", {
+      name: "Browser Test", email, password: userPassword, confirmation: userPassword,
+    });
+    await page.waitForURL("**/#login");
+    await login(email, userPassword);
+    await page.getByText("Let's get stronger, Browser.").waitFor();
+    assert.equal(await page.locator('nav a[href="#admin"]').count(), 0);
+    await page.evaluate(() => { location.hash = "admin"; });
+    await page.getByText("Access denied. An Admin account is required.").waitFor();
+    await page.waitForURL("**/#dashboard");
+
+    await go("exercises", "#exerciseSearch");
+    assert.equal(await page.locator("#addExercise").isVisible(), false);
+    await page.locator("#exerciseSearch").fill(exercise);
+    await row(exercise).getByText("Core").waitFor();
+
+    await go("profile", "#profileData dl");
+    await save("profile", null, { fitness_goal: "Improve strength" });
+    await page.getByText("Improve strength").waitFor();
+
+    await go("workout-plans", "#planList");
+    await save("add", "plan", { name: plan, description: "Browser routine", planned_date: date });
+    const planCard = page.locator("#planList article").filter({ hasText: plan });
+    await planCard.waitFor();
+    await save("edit", "plan", { description: "Edited routine" }, planCard);
+    await planCard.getByText("Edited routine").waitFor();
+    await save("add", "assignment", { exercise_id: { label: exercise }, position: "1", target_sets: "3" });
+    const assignment = page.locator("#assignmentTable").getByRole("row").filter({ hasText: exercise });
+    await assignment.waitFor();
+    await save("edit", "assignment", { target_sets: "4" }, assignment);
+    await assignment.getByRole("cell", { name: "4", exact: true }).waitFor();
+    await planCard.getByRole("button", { name: "View" }).click();
+    await page.locator("#editor").getByText(exercise).waitFor();
+    await page.locator("#editor [data-close]").first().click();
+
+    await go("workout-log", "#sessionTable");
+    await save("add", "session", { plan_id: { label: plan }, workout_date: date, notes: "First workout" });
+    const session = page.locator("#sessionTable").getByRole("row").filter({ hasText: date });
+    await session.waitFor();
+    await save("edit", "session", { notes: "Edited workout" }, session);
+    await session.getByText("Edited workout").waitFor();
+    await save("add", "log", { exercise_id: { label: exercise }, sets: "3", reps: "8", weight_kg: "10" });
+    const log = page.locator("#logTable").getByRole("row").filter({ hasText: exercise });
+    await log.getByText("10 kg").waitFor();
+    await save("edit", "log", { weight_kg: "12.25" }, log);
+    await log.getByText("12.25 kg").waitFor();
+    await page.reload();
+    await log.getByText("12.25 kg").waitFor();
+
+    await go("progress", "#personalRecords table");
+    await row(exercise).getByText("12.25 kg").waitFor();
+    await go("dashboard", "#dashboardStats .stats");
+    assert.deepEqual(await page.locator("#dashboardStats strong").allTextContents(), ["1", "3", "294 kg", "1"]);
+
+    await page.route("**/api/meals/recovery", (route) => route.fulfill({ status: 503, json: { error: "Meal suggestions are temporarily unavailable. Please try again later." } }));
+    await page.reload();
+    await page.locator("#recoveryMeals").getByText(/temporarily unavailable/).waitFor();
+    await page.unroute("**/api/meals/recovery");
+    await page.route("**/api/meals/recovery", (route) => route.fulfill({ json: { meals: [
+      { name: "Test recipe", image: null, ingredients: [{ name: "Chicken", measure: "200 g" }] },
+    ] } }));
+    await page.getByRole("button", { name: "Try recipes again" }).click();
+    await page.locator("#recoveryMeals").getByText("Test recipe").waitFor();
+    await page.getByText("Ingredients", { exact: true }).click();
+    await page.getByText("200 g Chicken").waitFor();
+
+    await logout();
+    await login("admin@forma.demo", password);
+    await go("workout-plans", "#planList");
+    await save("edit", "plan", { description: "Admin updated a student plan" }, planCard);
+    await planCard.getByText("Admin updated a student plan").waitFor();
+    await logout();
+    await login(email, userPassword);
+    await page.setViewportSize({ width: 375, height: 800 });
+    await go("workout-log", "#logTable table");
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), "mobile page fits its viewport");
+    await remove(log, "log");
+    await remove(session, "session");
+    await go("workout-plans", "#assignmentTable");
+    await remove(assignment, "assignment");
+    await remove(planCard, "plan");
+    await logout();
+
+    await login("admin@forma.demo", password);
+    await go("admin", "#usersTable table");
+    await remove(row(email), "user");
+    await remove(row(exercise), "exercise");
+    await logout();
+    await login("admin@forma.demo", password);
+    await page.route("**/api/auth/me", (route) => route.fulfill({ status: 401, json: { error: "Session expired." } }));
+    await page.reload();
+    await page.waitForURL("**/#login");
+    await page.locator("#loginForm").waitFor();
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("forma-token")), null);
+    assert.deepEqual(errors, []);
+    console.log("PASS browser registration, incorrect and successful login, admin/user views, six-entity CRUD, profile, persistence, personalized charts/dashboard, meal rendering/retry, mobile layout and logout");
+  } finally {
+    if (adminHeaders) {
+      for (const [resource, matches] of [
+        ["users", (record) => [email, `managed-${unique}@example.test`].includes(record.email)],
+        ["exercises", (record) => record.name === exercise],
+      ]) {
+        const list = await client.get(`${root}/backend/api/${resource}`, { headers: adminHeaders });
+        if (list.ok()) {
+          for (const record of (await list.json()).filter(matches)) {
+            const deleted = await client.delete(`${root}/backend/api/${resource}/${record.id}`, { headers: adminHeaders });
+            assert(deleted.ok(), "browser test fixture cleanup");
+          }
+        }
+      }
+    }
+    await browser.close();
+  }
+}
+
+main().catch((error) => { console.error(error); process.exitCode = 1; });

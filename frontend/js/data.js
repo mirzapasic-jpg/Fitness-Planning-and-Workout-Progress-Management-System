@@ -1,144 +1,102 @@
-﻿/* Milestone 1: shared, tab-local demonstration data. No backend authentication. */
 const FitnessData = (() => {
-  const today = () => new Date().toLocaleDateString("en-CA");
-  const daysAgo = (n) => {
-    const d = new Date();
-    d.setDate(d.getDate() - n);
-    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-  };
   const state = {
-    users: [
-      {
-        id: 1,
-        name: "Alex Morgan",
-        email: "user@forma.demo",
-        role: "User",
-        age: 24,
-        height: 178,
-        weight: 76,
-        goal: "Build strength",
-      },
-      {
-        id: 2,
-        name: "Sam Taylor",
-        email: "admin@forma.demo",
-        role: "Admin",
-        age: 28,
-        height: 172,
-        weight: 68,
-        goal: "Stay active",
-      },
-    ],
-    currentUserId: 1,
-    exercises: [
-      { id: 1, name: "Bench Press", muscle: "Chest" },
-      { id: 2, name: "Squat", muscle: "Legs" },
-      { id: 3, name: "Deadlift", muscle: "Back" },
-      { id: 4, name: "Shoulder Press", muscle: "Shoulders" },
-      { id: 5, name: "Biceps Curl", muscle: "Arms" },
-      { id: 6, name: "Lat Pulldown", muscle: "Back" },
-      { id: 7, name: "Plank", muscle: "Core" },
-    ],
-    plans: [
-      {
-        id: 1,
-        userId: 1,
-        name: "Push day",
-        description: "Build a strong upper body.",
-        date: daysAgo(-1),
-        exerciseIds: [1, 4, 5],
-      },
-      {
-        id: 2,
-        userId: 1,
-        name: "Pull day",
-        description: "Back and arm strength.",
-        date: daysAgo(-3),
-        exerciseIds: [3, 6, 5],
-      },
-      {
-        id: 3,
-        userId: 1,
-        name: "Leg day",
-        description: "Your foundation for every lift.",
-        date: daysAgo(-5),
-        exerciseIds: [2, 7],
-      },
-    ],
-    logs: [
-      {
-        id: 1,
-        userId: 1,
-        exerciseId: 1,
-        date: daysAgo(6),
-        sets: 3,
-        reps: 10,
-        weight: 50,
-      },
-      {
-        id: 2,
-        userId: 1,
-        exerciseId: 4,
-        date: daysAgo(6),
-        sets: 3,
-        reps: 10,
-        weight: 25,
-      },
-      {
-        id: 3,
-        userId: 1,
-        exerciseId: 2,
-        date: daysAgo(4),
-        sets: 4,
-        reps: 8,
-        weight: 65,
-      },
-      {
-        id: 4,
-        userId: 1,
-        exerciseId: 3,
-        date: daysAgo(2),
-        sets: 3,
-        reps: 8,
-        weight: 80,
-      },
-      {
-        id: 5,
-        userId: 1,
-        exerciseId: 1,
-        date: daysAgo(0),
-        sets: 4,
-        reps: 8,
-        weight: 55,
-      },
-    ],
+    user: null,
+    users: [],
+    exercises: [],
+    plans: [],
+    assignments: [],
+    sessions: [],
+    logs: [],
   };
-  const user = () => state.users.find((u) => u.id === state.currentUserId);
-  const logs = () => state.logs.filter((l) => l.userId === state.currentUserId);
-  const plans = () =>
-    state.plans.filter((p) => p.userId === state.currentUserId);
-  const stats = () => {
+  const tokenKey = "forma-token";
+  let refreshId = 0;
+  const signedIn = () => Boolean(sessionStorage.getItem(tokenKey));
+  const user = () => state.user;
+  const ownSessions = () => state.sessions.filter((row) => row.user_id === user()?.id);
+  const plans = () => state.plans.filter((row) => row.user_id === user()?.id);
+  const logs = () => state.logs.filter((row) => row.userId === user()?.id);
+  const today = () =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Sarajevo" }).format(new Date());
+
+  function clearSession() {
+    sessionStorage.removeItem(tokenKey);
+    state.user = null;
+    for (const key of Object.keys(state)) if (key !== "user") state[key] = [];
+  }
+
+  async function request(path, { method = "GET", body, publicRequest = false } = {}) {
+    const token = sessionStorage.getItem(tokenKey);
+    const headers = { Accept: "application/json" };
+    if (token && !publicRequest) headers.Authorization = `Bearer ${token}`;
+    if (body !== undefined) headers["Content-Type"] = "application/json";
+    let response;
+    try {
+      response = await fetch(`../backend/api/${path}`, {
+        method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch {
+      throw new Error("Could not reach the Fitness Planner server. Try again.");
+    }
+    const data = await response.json().catch(() => null);
+    if (response.status === 401 && !publicRequest && sessionStorage.getItem(tokenKey) === token) {
+      clearSession();
+      location.hash = "login";
+    }
+    if (response.status === 403) throw new Error(data?.error || "Access denied.");
+    if (!response.ok || data === null) throw new Error(data?.error || "The server could not complete your request.");
+    return data;
+  }
+
+  async function login(email, password) {
+    const result = await request("auth/login", {
+      method: "POST", body: { email, password }, publicRequest: true,
+    });
+    clearSession();
+    sessionStorage.setItem(tokenKey, result.token);
+    state.user = result.user;
+  }
+
+  async function refresh() {
+    const currentRefresh = ++refreshId;
+    const token = sessionStorage.getItem(tokenKey);
+    const currentUser = await request("auth/me");
+    const [exercises, plans, assignments, sessions, logs, users] = await Promise.all([
+      request("exercises"), request("workout-plans"), request("plan-exercises"),
+      request("workout-sessions"), request("exercise-logs"),
+      currentUser.role === "Admin" ? request("users") : [],
+    ]);
+    if (sessionStorage.getItem(tokenKey) !== token || currentRefresh !== refreshId) return;
+    const sessionsById = new Map(sessions.map((row) => [row.id, row]));
+    Object.assign(state, {
+      user: currentUser,
+      users,
+      exercises: exercises.map((row) => ({ ...row, muscle: row.muscle_group })),
+      plans: plans.map((row) => ({
+        ...row, date: row.planned_date,
+        exerciseIds: assignments.filter((entry) => entry.plan_id === row.id)
+          .sort((a, b) => a.position - b.position).map((entry) => entry.exercise_id),
+      })),
+      assignments,
+      sessions,
+      logs: logs.filter((row) => sessionsById.has(row.session_id)).map((row) => ({
+        ...row, userId: sessionsById.get(row.session_id).user_id,
+        date: sessionsById.get(row.session_id).workout_date,
+        exerciseId: row.exercise_id, weight: Number(row.weight_kg),
+      })),
+    });
+  }
+
+  function stats() {
     const rows = logs();
+    const sessions = ownSessions();
     return {
       records: rows.length,
-      workouts: new Set(rows.map((l) => l.date)).size,
-      sets: rows.reduce((n, l) => n + l.sets, 0),
-      volume: rows.reduce((n, l) => n + l.sets * l.reps * l.weight, 0),
-      recent:
-        rows
-          .map((l) => l.date)
-          .sort()
-          .pop() || "No workouts yet",
+      workouts: sessions.length,
+      sets: rows.reduce((total, row) => total + row.sets, 0),
+      volume: rows.reduce((total, row) => total + row.sets * row.reps * row.weight, 0),
+      recent: sessions.map((row) => row.workout_date).sort().pop() || "No workouts yet",
     };
-  };
-  return {
-    state,
-    user,
-    logs,
-    plans,
-    stats,
-    today,
-    daysAgo,
-    nextId: (rows) => Math.max(0, ...rows.map((r) => r.id)) + 1,
-  };
+  }
+
+  return { state, signedIn, clearSession, request, login, refresh, user, logs, plans, today, stats };
 })();

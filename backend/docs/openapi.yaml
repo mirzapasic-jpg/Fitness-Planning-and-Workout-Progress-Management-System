@@ -1,13 +1,16 @@
 "openapi": "3.0.3"
 "info":
-  "title": "Forma Milestone 3 API"
+  "title": "Forma Milestone 4 API"
   "version": "1.0.0"
-  "description": "Local educational API. No authentication or authorization until M4: 401/403 are reserved for that milestone. All request bodies are JSON objects; unknown fields and empty objects are rejected. PUT accepts a nonempty partial update and preserves omitted fields. Numeric strings are also accepted by validation; use JSON numbers. Dates must be real YYYY-MM-DD dates between 1000-01-01 and 9999-12-31. Plans linked to workout history cannot be transferred to another user. DELETE follows the original schema: user cascades owned records, plan cascades assignments and detaches sessions, session cascades logs, referenced exercises cannot be deleted. Do not expose this unauthenticated API publicly."
+  "description": "Forma uses signed 1-hour Bearer tokens. Admins manage all six entities. Regular users can read exercises and manage their own plans, assignments, sessions and logs. Profile updates use /api/auth/me. PUT accepts a nonempty partial update. Deleting a plan detaches sessions and deletes assignments. Deleting a session also deletes its exercise logs."
 "servers":
   - 
     "url": ".."
     "description": "Same backend as this specification (XAMPP or PHP development server)"
+"security":
+  - "bearerAuth": []
 "tags":
+  - "name": "auth"
   - 
     "name": "users"
   - 
@@ -23,15 +26,95 @@
   - 
     "name": "meals"
 "paths":
+  /api/auth/register:
+    post:
+      tags: [auth]
+      operationId: registerAccount
+      summary: Register a regular User
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [name, email, password]
+              properties:
+                name: { type: string, maxLength: 100 }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8, maxLength: 72, writeOnly: true }
+                fitness_goal: { type: string, maxLength: 255, default: Build fitness }
+      responses:
+        "201": { $ref: "#/components/responses/UserCreated" }
+        "400": { $ref: "#/components/responses/InvalidInput" }
+        "500": { $ref: "#/components/responses/ServerError" }
+  /api/auth/login:
+    post:
+      tags: [auth]
+      operationId: loginAccount
+      summary: Log in and receive a Bearer token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, writeOnly: true }
+      responses:
+        "200":
+          description: Signed JWT and current user. Paste the token into Swagger Authorize.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, user]
+                properties:
+                  token: { type: string }
+                  user: { $ref: "#/components/schemas/User" }
+        "400": { $ref: "#/components/responses/InvalidInput" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/ServerError" }
+  /api/auth/me:
+    get:
+      tags: [auth]
+      operationId: getProfile
+      summary: Read the authenticated profile
+      responses:
+        "200": { $ref: "#/components/responses/Profile" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "500": { $ref: "#/components/responses/ServerError" }
+    put:
+      tags: [auth]
+      operationId: updateProfile
+      summary: Update your profile or change your password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfileUpdate" }
+      responses:
+        "200": { $ref: "#/components/responses/Profile" }
+        "400": { $ref: "#/components/responses/InvalidInput" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "500": { $ref: "#/components/responses/ServerError" }
   "/api/users":
     "get":
+      "description": "Admin only. Use /api/auth/me for your own profile."
       "tags":
         - "users"
       "operationId": "listUser"
       "summary": "List users"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "200":
-          "description": "All records ordered by id."
+          "description": "Accessible records ordered by id."
           "content":
             "application/json":
               "schema":
@@ -45,6 +128,7 @@
               "schema":
                 "$ref": "#/components/schemas/Error"
     "post":
+      "description": "Admin only. Use /api/auth/me for your own profile."
       "tags":
         - "users"
       "operationId": "createUser"
@@ -56,6 +140,8 @@
             "schema":
               "$ref": "#/components/schemas/UserCreate"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "201":
           "description": "Record created."
           "content":
@@ -86,11 +172,14 @@
           "minimum": 1
           "maximum": 4294967295
     "get":
+      "description": "Admin only. Use /api/auth/me for your own profile."
       "tags":
         - "users"
       "operationId": "getUser"
       "summary": "Get User"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "200":
           "description": "Record found."
           "content":
@@ -116,6 +205,7 @@
               "schema":
                 "$ref": "#/components/schemas/Error"
     "put":
+      "description": "Admin only. Use /api/auth/me for your own profile."
       "tags":
         - "users"
       "operationId": "updateUser"
@@ -127,6 +217,8 @@
             "schema":
               "$ref": "#/components/schemas/UserUpdate"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "200":
           "description": "Updated record, including unchanged updates."
           "content":
@@ -152,11 +244,14 @@
               "schema":
                 "$ref": "#/components/schemas/Error"
     "delete":
+      "description": "Admin only. Use /api/auth/me for your own profile."
       "tags":
         - "users"
       "operationId": "deleteUser"
       "summary": "Delete User"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "200":
           "description": "Record deleted."
           "content":
@@ -188,8 +283,9 @@
       "operationId": "listExercise"
       "summary": "List exercises"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "200":
-          "description": "All records ordered by id."
+          "description": "Accessible records ordered by id."
           "content":
             "application/json":
               "schema":
@@ -203,6 +299,7 @@
               "schema":
                 "$ref": "#/components/schemas/Error"
     "post":
+      "description": "Admin only."
       "tags":
         - "exercises"
       "operationId": "createExercise"
@@ -214,6 +311,8 @@
             "schema":
               "$ref": "#/components/schemas/ExerciseCreate"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "201":
           "description": "Record created."
           "content":
@@ -249,6 +348,7 @@
       "operationId": "getExercise"
       "summary": "Get Exercise"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "200":
           "description": "Record found."
           "content":
@@ -274,6 +374,7 @@
               "schema":
                 "$ref": "#/components/schemas/Error"
     "put":
+      "description": "Admin only."
       "tags":
         - "exercises"
       "operationId": "updateExercise"
@@ -285,6 +386,8 @@
             "schema":
               "$ref": "#/components/schemas/ExerciseUpdate"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "200":
           "description": "Updated record, including unchanged updates."
           "content":
@@ -310,11 +413,14 @@
               "schema":
                 "$ref": "#/components/schemas/Error"
     "delete":
+      "description": "Admin only."
       "tags":
         - "exercises"
       "operationId": "deleteExercise"
       "summary": "Delete Exercise"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "200":
           "description": "Record deleted."
           "content":
@@ -346,8 +452,9 @@
       "operationId": "listWorkoutPlan"
       "summary": "List workout-plans"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "200":
-          "description": "All records ordered by id."
+          "description": "Accessible records ordered by id."
           "content":
             "application/json":
               "schema":
@@ -372,6 +479,8 @@
             "schema":
               "$ref": "#/components/schemas/WorkoutPlanCreate"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "201":
           "description": "Record created."
           "content":
@@ -407,6 +516,8 @@
       "operationId": "getWorkoutPlan"
       "summary": "Get WorkoutPlan"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "200":
           "description": "Record found."
           "content":
@@ -443,6 +554,8 @@
             "schema":
               "$ref": "#/components/schemas/WorkoutPlanUpdate"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "200":
           "description": "Updated record, including unchanged updates."
           "content":
@@ -473,6 +586,8 @@
       "operationId": "deleteWorkoutPlan"
       "summary": "Delete WorkoutPlan"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "200":
           "description": "Record deleted."
           "content":
@@ -504,8 +619,9 @@
       "operationId": "listPlanExercise"
       "summary": "List plan-exercises"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "200":
-          "description": "All records ordered by id."
+          "description": "Accessible records ordered by id."
           "content":
             "application/json":
               "schema":
@@ -530,6 +646,8 @@
             "schema":
               "$ref": "#/components/schemas/PlanExerciseCreate"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "201":
           "description": "Record created."
           "content":
@@ -565,6 +683,8 @@
       "operationId": "getPlanExercise"
       "summary": "Get PlanExercise"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "200":
           "description": "Record found."
           "content":
@@ -601,6 +721,8 @@
             "schema":
               "$ref": "#/components/schemas/PlanExerciseUpdate"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "200":
           "description": "Updated record, including unchanged updates."
           "content":
@@ -631,6 +753,8 @@
       "operationId": "deletePlanExercise"
       "summary": "Delete PlanExercise"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "200":
           "description": "Record deleted."
           "content":
@@ -662,8 +786,9 @@
       "operationId": "listWorkoutSession"
       "summary": "List workout-sessions"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "200":
-          "description": "All records ordered by id."
+          "description": "Accessible records ordered by id."
           "content":
             "application/json":
               "schema":
@@ -688,6 +813,8 @@
             "schema":
               "$ref": "#/components/schemas/WorkoutSessionCreate"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "201":
           "description": "Record created."
           "content":
@@ -723,6 +850,8 @@
       "operationId": "getWorkoutSession"
       "summary": "Get WorkoutSession"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "200":
           "description": "Record found."
           "content":
@@ -759,6 +888,8 @@
             "schema":
               "$ref": "#/components/schemas/WorkoutSessionUpdate"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "200":
           "description": "Updated record, including unchanged updates."
           "content":
@@ -789,6 +920,8 @@
       "operationId": "deleteWorkoutSession"
       "summary": "Delete WorkoutSession"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "200":
           "description": "Record deleted."
           "content":
@@ -820,8 +953,9 @@
       "operationId": "listExerciseLog"
       "summary": "List exercise-logs"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "200":
-          "description": "All records ordered by id."
+          "description": "Accessible records ordered by id."
           "content":
             "application/json":
               "schema":
@@ -846,6 +980,8 @@
             "schema":
               "$ref": "#/components/schemas/ExerciseLogCreate"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "201":
           "description": "Record created."
           "content":
@@ -881,6 +1017,8 @@
       "operationId": "getExerciseLog"
       "summary": "Get ExerciseLog"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "200":
           "description": "Record found."
           "content":
@@ -917,6 +1055,8 @@
             "schema":
               "$ref": "#/components/schemas/ExerciseLogUpdate"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "200":
           "description": "Updated record, including unchanged updates."
           "content":
@@ -947,6 +1087,8 @@
       "operationId": "deleteExerciseLog"
       "summary": "Delete ExerciseLog"
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
         "200":
           "description": "Record deleted."
           "content":
@@ -979,6 +1121,7 @@
       "summary": "Get up to three chicken recipe ideas for Fuel your recovery"
       "description": "Calls TheMealDB search.php?s=chicken using public educational key 1. No nutritional claims. Connection timeout 3 seconds; total timeout 8 seconds. Failures are written to backend/logs/error.log."
       "responses":
+        "401": { $ref: "#/components/responses/Unauthorized" }
         "200":
           "description": "Structured meal suggestions."
           "content":
@@ -999,6 +1142,7 @@
                 "$ref": "#/components/schemas/Error"
   "/":
     "get":
+      "security": []
       "operationId": "apiOverview"
       "summary": "Backend overview"
       "responses":
@@ -1020,6 +1164,42 @@
               "schema":
                 "$ref": "#/components/schemas/Error"
 "components":
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    Unauthorized:
+      description: Missing, invalid or expired Bearer token, or incorrect credentials during login.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Forbidden:
+      description: Your role or record ownership does not permit this operation.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    InvalidInput:
+      description: Invalid input or a database constraint conflict.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    ServerError:
+      description: Unexpected server or database error.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Error" }
+    Profile:
+      description: Current profile.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/User" }
+    UserCreated:
+      description: Regular User account created.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/User" }
   "schemas":
     "Error":
       "type": "object"
@@ -1093,7 +1273,7 @@
       "required":
         - "name"
         - "email"
-        - "password_hash"
+        - "password"
         - "fitness_goal"
       "properties":
         "name":
@@ -1105,12 +1285,13 @@
           "maxLength": 255
           "format": "email"
           "description": "Trimmed and converted to lowercase."
-        "password_hash":
+        "password":
           "type": "string"
-          "maxLength": 255
+          "minLength": 8
+          "maxLength": 72
           "writeOnly": true
-          "description": "Existing PHP password hash or !locked- placeholder. No plaintext passwords; M3 has no login/registration."
-          "example": "!locked-api-demo"
+          "description": "Account password, 8 to 72 bytes. The server stores its hash."
+          "example": "SampleOnly123!"
         "role":
           "type": "string"
           "enum":
@@ -1141,7 +1322,7 @@
       "example":
         "name": "API demo"
         "email": "api-demo@example.test"
-        "password_hash": "!locked-api-demo"
+        "password": "SampleOnly123!"
         "fitness_goal": "Strength"
     "UserUpdate":
       "type": "object"
@@ -1157,18 +1338,64 @@
           "maxLength": 255
           "format": "email"
           "description": "Trimmed and converted to lowercase."
-        "password_hash":
+        "password":
           "type": "string"
-          "maxLength": 255
+          "minLength": 8
+          "maxLength": 72
           "writeOnly": true
-          "description": "Existing PHP password hash or !locked- placeholder. No plaintext passwords; M3 has no login/registration."
-          "example": "!locked-api-demo"
+          "description": "Account password, 8 to 72 bytes. The server stores its hash."
+          "example": "SampleOnly123!"
         "role":
           "type": "string"
           "enum":
             - "User"
             - "Admin"
           "default": "User"
+        "age":
+          "type": "integer"
+          "minimum": 1
+          "maximum": 65535
+          "nullable": true
+        "height_cm":
+          "type": "number"
+          "minimum": 0.01
+          "maximum": 999.99
+          "multipleOf": 0.01
+          "nullable": true
+        "weight_kg":
+          "type": "number"
+          "minimum": 0
+          "maximum": 9999.99
+          "multipleOf": 0.01
+          "nullable": true
+        "fitness_goal":
+          "type": "string"
+          "maxLength": 255
+          "minLength": 1
+      "description": "Only supplied fields change. Null is accepted only for nullable fields."
+      "example":
+        "fitness_goal": "Strength"
+    "ProfileUpdate":
+      "type": "object"
+      "additionalProperties": false
+      "minProperties": 1
+      "properties":
+        "name":
+          "type": "string"
+          "maxLength": 100
+          "minLength": 1
+        "email":
+          "type": "string"
+          "maxLength": 255
+          "format": "email"
+          "description": "Trimmed and converted to lowercase."
+        "password":
+          "type": "string"
+          "minLength": 8
+          "maxLength": 72
+          "writeOnly": true
+          "description": "Account password, 8 to 72 bytes. The server stores its hash."
+          "example": "SampleOnly123!"
         "age":
           "type": "integer"
           "minimum": 1
@@ -1279,12 +1506,12 @@
       "type": "object"
       "additionalProperties": false
       "required":
-        - "user_id"
         - "name"
         - "description"
         - "planned_date"
       "properties":
         "user_id":
+          "description": "Required for Admin creation. For a regular User it defaults to the signed-in account."
           "type": "integer"
           "minimum": 1
           "maximum": 4294967295
@@ -1487,10 +1714,10 @@
       "type": "object"
       "additionalProperties": false
       "required":
-        - "user_id"
         - "workout_date"
       "properties":
         "user_id":
+          "description": "Required for Admin creation. For a regular User it defaults to the signed-in account."
           "type": "integer"
           "minimum": 1
           "maximum": 4294967295

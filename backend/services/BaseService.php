@@ -17,9 +17,9 @@ abstract class BaseService
         return array_map(fn($row) => $this->present($row), $this->dao->getAll());
     }
 
-    public function getById(int $id): array
+    public function getById(int $id, bool $lock = false): array
     {
-        $row = $this->dao->getById($id);
+        $row = $this->dao->getById($id, $lock);
         if ($row === null) {
             throw new OutOfBoundsException('Record not found.');
         }

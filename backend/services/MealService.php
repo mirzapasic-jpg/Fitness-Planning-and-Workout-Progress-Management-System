@@ -1,13 +1,17 @@
 <?php
 
+require_once __DIR__ . '/../middleware/RequestLogMiddleware.php';
+
 class MealService
 {
     private string $url;
 
     public function __construct()
     {
-        // TheMealDB's public educational test key is 1; no private key is required.
-        $this->url = 'https://www.themealdb.com/api/json/v1/1/search.php?s=chicken';
+        $path = __DIR__ . '/../config/config.php';
+        $config = is_file($path) ? require $path : [];
+        $key = rawurlencode($config['meal_api_key'] ?? '1');
+        $this->url = "https://www.themealdb.com/api/json/v1/$key/search.php?s=chicken";
     }
 
     public function getRecoveryMeals(): array
@@ -37,11 +41,12 @@ class MealService
                     'image' => $meal['strMealThumb'] ?? null, 'category' => $meal['strCategory'] ?? null,
                     'ingredients' => $ingredients];
             }
+            RequestLogMiddleware::write('info', 200, 'TheMealDB request successful');
             return ['meals' => $meals, 'source' => 'TheMealDB',
                 'note' => 'Chicken recipe ideas for Fuel your recovery. Nutritional values and dietary suitability are not provided.'];
         } catch (Throwable $exception) {
-            error_log('[' . date('c') . '] TheMealDB failure: ' . $exception->getMessage() . PHP_EOL,
-                3, __DIR__ . '/../logs/error.log');
+            RequestLogMiddleware::write('info', 503, 'TheMealDB request unsuccessful');
+            RequestLogMiddleware::write('error', 503, 'TheMealDB request failed');
             throw new RuntimeException('Meal suggestions are temporarily unavailable. Please try again later.', 503);
         }
     }

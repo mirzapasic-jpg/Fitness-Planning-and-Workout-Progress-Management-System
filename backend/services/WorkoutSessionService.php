@@ -19,8 +19,11 @@ class WorkoutSessionService extends BaseService
         $this->reference($data, 'user_id', new UserDao($this->connection));
         $planDao = new WorkoutPlanDao($this->connection);
         $this->reference($data, 'plan_id', $planDao, true);
-        if ($data['plan_id'] !== null && (int) $planDao->getById($data['plan_id'])['user_id'] !== $data['user_id']) {
-            throw new InvalidArgumentException('The workout plan must belong to the session user.');
+        if ($data['plan_id'] !== null) {
+            $plan = $planDao->getById($data['plan_id'], $this->connection->inTransaction());
+            if (!$plan || (int) $plan['user_id'] !== $data['user_id']) {
+                throw new InvalidArgumentException('The workout plan must belong to the session user.');
+            }
         }
         $this->date($data, 'workout_date', true);
         $this->text($data, 'notes', 65535, true, true);

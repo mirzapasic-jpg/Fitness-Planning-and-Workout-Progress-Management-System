@@ -6,6 +6,7 @@ if (PHP_SAPI !== 'cli') {
 require_once __DIR__ . '/../backend/services/MealService.php';
 $base = rtrim($argv[1] ?? 'http://localhost/MirzaPasic/Fitness-Planning-and-Workout-Progress-Management-System/backend', '/');
 $checks = 0;
+$bearer = null;
 $created = [];
 function check(bool $condition, string $message): void
 {
@@ -18,9 +19,12 @@ function check(bool $condition, string $message): void
 }
 function request(string $method, string $path, $body = null, bool $raw = false, string $type = 'application/json'): array
 {
-    global $base;
+    global $base, $bearer;
     $handle = curl_init($base . $path);
     $headers = ['Accept: application/json'];
+    if ($bearer !== null) {
+        $headers[] = "Authorization: Bearer $bearer";
+    }
     $options = [CURLOPT_RETURNTRANSFER => true, CURLOPT_CUSTOMREQUEST => $method, CURLOPT_TIMEOUT => 15];
     if ($body !== null) {
         $headers[] = 'Content-Type: ' . $type;
@@ -73,8 +77,30 @@ class TestMealService extends MealService
     }
 }
 
+require_once __DIR__ . '/../backend/vendor/autoload.php';
+require_once __DIR__ . '/../backend/dao/UserDao.php';
 $failure = null;
 try {
+    $password = getenv('FORMA_DEMO_PASSWORD');
+    if ($password === false) {
+        throw new RuntimeException('Set FORMA_DEMO_PASSWORD before running the M4 API tests.');
+    }
+    expectStatus('GET', '/api/exercises', 401);
+    $bearer = 'invalid.token.value';
+    expectStatus('GET', '/api/exercises', 401);
+    $config = require __DIR__ . '/../backend/config/config.php';
+    $bearer = \Firebase\JWT\JWT::encode(['sub' => 1, 'role' => 'User', 'iat' => time() - 30, 'exp' => time() - 10],
+        $config['jwt_secret'], 'HS256');
+    expectStatus('GET', '/api/exercises', 401);
+    $bearer = null;
+    expectStatus('POST', '/api/auth/login', 401, ['email' => 'admin@forma.demo', 'password' => 'wrong-password']);
+    $adminLogin = expectStatus('POST', '/api/auth/login', 200, ['email' => 'admin@forma.demo', 'password' => $password]);
+    $bearer = $adminLogin['token'];
+    $adminToken = $bearer;
+    $claims = \Firebase\JWT\JWT::decode($bearer, new \Firebase\JWT\Key($config['jwt_secret'], 'HS256'));
+    check($claims->role === 'Admin' && (int) $claims->sub === $adminLogin['user']['id'] && $claims->exp > time(),
+        'JWT verifies and contains ID, role, and a future expiration');
+    check(expectStatus('GET', '/api/auth/me', 200) === $adminLogin['user'], 'authenticated profile matches login');
     $paths = ['users', 'exercises', 'workout-plans', 'plan-exercises', 'workout-sessions', 'exercise-logs'];
     $before = [];
     foreach ($paths as $path) {
@@ -84,13 +110,13 @@ try {
         expectStatus('PUT', '/api/' . $path . '/4294967295', 404, [$field => 1]);
         expectStatus('DELETE', '/api/' . $path . '/4294967295', 404);
     }    $token = bin2hex(random_bytes(6));
-    $userData = ['name' => 'M3 Test Athlete', 'email' => "m3-$token@example.test", 'password_hash' => '!locked-api-test', 'fitness_goal' => 'Strength'];
+    $userData = ['name' => 'M4 Test Athlete', 'email' => "m4-$token@example.test", 'password' => 'Temporary-test-123!', 'fitness_goal' => 'Strength'];
     $user = createRecord('users', $userData);
     check(!isset($user['password_hash']), 'created user hides password hash');
     $other = createRecord('users', array_replace($userData, ['email' => "other-$token@example.test"]));
-    $exerciseData = ['name' => "M3 Test Exercise $token", 'muscle_group' => 'Back'];
+    $exerciseData = ['name' => "M4 Test Exercise $token", 'muscle_group' => 'Back'];
     $exercise = createRecord('exercises', $exerciseData);
-    $planData = ['user_id' => $user['id'], 'name' => 'M3 routine', 'description' => '', 'planned_date' => '2026-10-01'];
+    $planData = ['user_id' => $user['id'], 'name' => 'M4 routine', 'description' => '', 'planned_date' => '2026-10-01'];
     $plan = createRecord('workout-plans', $planData);
     $assignmentData = ['plan_id' => $plan['id'], 'exercise_id' => $exercise['id'], 'position' => 1];
     $assignment = createRecord('plan-exercises', $assignmentData);
@@ -144,10 +170,37 @@ try {
     expectStatus('PUT', '/api/workout-sessions/' . $session['id'], 400, ['workout_date' => "2026-10-01\0"]);
     $cleared = expectStatus('PUT', '/api/workout-sessions/' . $session['id'], 200, ['notes' => null]);
     check($cleared['notes'] === null, 'nullable notes can be cleared');
-    $normalized = expectStatus('PUT', '/api/users/' . $user['id'], 200, ['email' => " M3-$token@EXAMPLE.TEST "]);
-    check($normalized['email'] === "m3-$token@example.test", 'email is trimmed and lowercased');
+    $normalized = expectStatus('PUT', '/api/users/' . $user['id'], 200, ['email' => " M4-$token@EXAMPLE.TEST "]);
+    check($normalized['email'] === "m4-$token@example.test", 'email is trimmed and lowercased');
     expectStatus('DELETE', '/api/exercises/' . $exercise['id'], 400);
     expectStatus('GET', '/api/no-such-endpoint', 404);
+    $registration = ['name' => 'M4 Test Registration', 'email' => "register-$token@example.test", 'password' => 'Registration-test-123!'];
+    $bearer = null;
+    expectStatus('POST', '/api/auth/register', 400, $registration + ['role' => 'Admin']);
+    $regular = expectStatus('POST', '/api/auth/register', 201, $registration);
+    $created[] = ['users', $regular['id']];
+    check($regular['role'] === 'User' && !isset($regular['password_hash']), 'registration forces User and omits password hash');
+    $stored = (new UserDao())->getById($regular['id'])['password_hash'];
+    check($stored !== $registration['password'] && password_verify($registration['password'], $stored), 'database stores a working password hash');
+    $bearer = expectStatus('POST', '/api/auth/login', 200, $registration)['token'];
+    expectStatus('GET', '/api/users', 403);
+    expectStatus('POST', '/api/exercises', 403, $exerciseData);
+    expectStatus('PUT', '/api/auth/me', 403, ['role' => 'Admin']);
+    expectStatus('PUT', '/api/auth/me', 200, ['fitness_goal' => 'Personal goal']);
+    foreach (['workout-plans' => $plan, 'plan-exercises' => $assignment, 'workout-sessions' => $session, 'exercise-logs' => $log] as $route => $row) {
+        check(expectStatus('GET', '/api/' . $route, 200) === [], 'regular user list excludes other users' . " ($route)");
+        expectStatus('GET', '/api/' . $route . '/' . $row['id'], 403);
+        expectStatus('PUT', '/api/' . $route . '/' . $row['id'], 403, ['ignored' => 1]);
+        expectStatus('DELETE', '/api/' . $route . '/' . $row['id'], 403);
+    }
+    expectStatus('POST', '/api/workout-plans', 403, $planData);
+    expectStatus('POST', '/api/plan-exercises', 403, $assignmentData);
+    expectStatus('POST', '/api/workout-sessions', 403, $sessionData);
+    expectStatus('POST', '/api/exercise-logs', 403, $logData);
+    $owned = createRecord('workout-plans', ['name' => 'My test plan', 'description' => '', 'planned_date' => date('Y-m-d')]);
+    check($owned['user_id'] === $regular['id'], 'regular user owns a new plan automatically');
+    expectStatus('PUT', '/api/workout-plans/' . $owned['id'], 403, ['user_id' => $user['id']]);
+    $bearer = $adminToken;
     $allUsers = expectStatus('GET', '/api/users', 200);
     check(!array_filter($allUsers, fn($row) => array_key_exists('password_hash', $row)), 'user list hides all password hashes');
     [$mealStatus,$mealData] = request('GET', '/api/meals/recovery');
@@ -185,10 +238,16 @@ try {
     check(filesize($logPath) > $beforeLog, 'external failures appended to error log');
     check(str_contains(file_get_contents($logPath), 'Simulated connection timeout'), 'error log records actual simulated failure cause');
     expectStatus('GET', '/api/exercises', 200);
+    $infoLog = file_get_contents(__DIR__ . '/../backend/logs/info.log');
+    $errorLog = file_get_contents(__DIR__ . '/../backend/logs/error.log');
+    check(str_contains($infoLog, 'Login successful') && str_contains($infoLog, 'Registration successful') && str_contains($infoLog, 'TheMealDB'), 'info log contains authentication and external API events');
+    check(str_contains($errorLog, 'Login failed') && str_contains($errorLog, '403') && str_contains($errorLog, 'Database error') && str_contains($errorLog, 'TheMealDB request failed'), 'error log contains denied requests, database errors and provider failures');
+    check(!str_contains($infoLog . $errorLog, $adminToken) && !str_contains($infoLog . $errorLog, $registration['password']), 'logs omit JWTs and passwords');
 } catch (Throwable $exception) {
     $failure = $exception;
 } finally {
     // Delete only IDs created by this run, children first. Existing rows are never mutated.
+    $bearer = $adminToken ?? $bearer;
     foreach (array_reverse($created) as [$path,$id]) {
         try {
             expectStatus('DELETE', '/api/' . $path . '/' . $id, 200);

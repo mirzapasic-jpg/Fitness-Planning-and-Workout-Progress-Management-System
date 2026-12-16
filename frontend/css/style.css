@@ -1,4 +1,4 @@
-﻿:root {
+:root {
   --ink: #162c28;
   --muted: #657773;
   --green: #146c50;
@@ -480,3 +480,8 @@ dialog::backdrop {
     max-width: none;
   }
 }
+
+.meal-recipe { margin-block: 1rem; }
+.meal-image { width: 100%; max-width: 12rem; border-radius: 0.75rem; }
+#assignmentTable, #sessionTable { margin-top: 1rem; }
+[hidden] { display: none !important; }

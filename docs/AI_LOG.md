@@ -39,3 +39,12 @@ The implementation was reviewed and adjusted to fit the existing project structu
 Issues and corrections:
 Some suggested validation rules needed adjustments to match the existing database fields.
 Some test suggestions were simplified to make them easier to run and understand.
+
+
+## Milestone 4 – AI Usage Log
+
+**AI Tools:** ChatGPT
+AI was used for testing, debugging, and assistance with authentication, middleware, and frontend integration.
+**Issues and corrections:**
+- Some authorization rules required adjustments to prevent users from accessing other users' private records.
+- Error handling for the external API was improved to ensure the application continues working when the external service is unavailable.

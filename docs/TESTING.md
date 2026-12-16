@@ -160,3 +160,21 @@ The API suite compares the complete original JSON collections after cleanup; the
 Limitations: no production deployment, Oracle MySQL, real upstream outage or actual 8-second network timeout was forced. Connection failure/timeout handling was simulated at the transport boundary; HTTP 503 formatting was also checked with the isolated server. HTTP 500 used an injected unexpected exception in that server, not an outage of the development database. External-provider availability and Swagger CDN access depend on the network. Authentication/authorization (401/403), middleware/full request logging and frontend API integration are M4 work and were not claimed as implemented or tested. No GitHub or submission actions were performed.
 
 Final package check: Composer validated composer.json/composer.lock. Its only warning was that no project license is specified; no license was invented. Final PHP syntax checks passed after the last validation edits.
+
+
+## Milestone 4 · Local verification on 2026-12-11
+
+Tested with XAMPP Apache, PHP 8.2, the existing MariaDB development database, and Playwright using Microsoft Edge.
+
+| Check | Actual result |
+| --- | --- |
+| PHP and JavaScript syntax; Git whitespace | Syntax and `git diff --check` passed. |
+| DAO regression | 98 checks passed. Fixture rows were rolled back. |
+| Authenticated REST suite | 425 checks passed. Covered registration, role assignment, hashing, invalid credentials, valid/missing/invalid/expired JWTs, authorization, cross-user access, all six CRUD collections, error handling, and fixture cleanup. |
+| Browser regression | Passed registration, incorrect and successful login, role-based navigation, profile changes, CRUD for all six entities, an Admin editing another user's plan, reload persistence, personalized dashboard and progress, a 375 px layout, logout, and clearing the session after a 401. |
+| TheMealDB | The live API returned HTTP 200 with real recipes. A browser check rendered the live ingredient list. CLI transport fixtures covered upstream failure responses. A browser fixture covered the friendly failure message and retry. |
+| Logging and safe errors | Confirmed login/registration, request statuses, 401/403, database conflicts, provider events and omitted passwords/JWTs. A CLI FlightPHP fixture produced safe JSON HTTP 500 and an error-log entry. |
+| OpenAPI and Swagger | The specification validated with 36 operations. In local Swagger UI, **Authorize** sent a real token and `GET /api/auth/me` returned 200. |
+| Git exclusions | `git check-ignore` confirmed the private config, both generated logs, and Composer vendor files. |
+
+The browser and HTTP suites used temporary records. Tests can advance auto-increment counters. A fresh database import and real-device browser testing remain manual checks. The existing database was used for this run.

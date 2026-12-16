@@ -67,3 +67,56 @@ Database: MySQL using PDO
 - MealService uses the public educational TheMealDB key 1, verified HTTPS, a 3-second connection timeout and an 8-second total timeout. Log external failures to backend/logs/error.log and return a friendly message. Do not add nutritional values or frontend integration.
 - Keep backend/docs/openapi.yaml and Swagger aligned with the implementation. Swagger's pinned CDN assets require internet access. Apache must route through backend/.htaccess and deny private backend files.
 - Run PHP syntax checks, tests/dao.php and tests/api.php on an idle local development database. API tests clean up only their created IDs; counters can advance. Record real results and limitations in docs/TESTING.md and actual AI corrections in docs/AI_LOG.md.
+
+## Milestone 4
+## Technology Stack
+
+- PHP and FlightPHP
+- MySQL and PDO
+- HTML, CSS and JavaScript
+- AJAX
+- JWT authentication
+- Swagger/OpenAPI
+- TheMealDB external API
+
+## Project Structure
+
+- `backend/dao/` – Database operations.
+- `backend/services/` – Business logic and validation.
+- `backend/routes/` – REST API endpoints.
+- `backend/middleware/` – Authentication, authorization, logging and error handling.
+- `backend/config/` – Application configuration.
+- `backend/logs/` – Info and error logs.
+- `frontend/js/` – Frontend functionality and AJAX requests.
+- `frontend/css/` – Application styling.
+- `frontend/views/` – HTML pages.
+- `docs/` – Project documentation.
+
+## Architecture Rules
+
+- Keep frontend and backend separated.
+- Follow the Route → Service → DAO architecture.
+- Use PDO prepared statements for database operations.
+- Return JSON responses from API endpoints.
+- Keep the application responsive and maintain SPA navigation.
+
+## Naming Conventions
+
+- Use PascalCase for PHP classes.
+- Use camelCase for functions and variables.
+- Follow existing database and file naming conventions.
+- Use clear and descriptive names.
+
+## Milestone 4 Rules
+
+- Use JWT authentication for protected routes.
+- Hash passwords before storing them.
+- Implement Admin and User roles.
+- Check permissions and record ownership on the backend.
+- Use reusable middleware for authentication, authorization, logging and error handling.
+- Record requests in info.log and failures in error.log.
+- Connect all database entities to the frontend through AJAX.
+- Use FitnessData.request() for frontend API requests.
+- Handle 401 and 403 responses appropriately.
+- Handle external API failures without interrupting the application.
+- Keep credentials, JWT secrets and API keys outside Git.
