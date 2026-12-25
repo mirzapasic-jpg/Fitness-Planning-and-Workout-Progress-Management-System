@@ -2,12 +2,25 @@
 
 Forma is a responsive single-page fitness dashboard for planning routines, managing an exercise library, recording training, and exploring progress.
 
-## Milestone 4 · Run Forma locally
+## Milestone 5 - application structure
+
+The SPA model and API service live in `frontend/js/data.js`. Only this file uses fetch. Its resource methods share FitnessData.request for JWT headers, JSON and error handling. The hash router in app.js and CRUD controllers in records.js coordinate state changes. HTML templates and render.js display the data. events.js binds listeners once and validation.js checks forms before serialization. Progress is calculated from sessions and exercise logs. The server enforces ownership and validates writes independently.
+
+## Deploy to Apache with MySQL
+
+1. Use an HTTPS domain with Apache 2.4, mod_rewrite, mod_setenvif, AllowOverride All, PHP 8.2 with PDO MySQL, mbstring, OpenSSL and cURL, and a private MySQL or MariaDB database on the host. Enable outbound HTTPS and a current CA bundle for TheMealDB. Keep PHP error display off.
+2. In the hosting panel create an empty utf8mb4 database with utf8mb4_unicode_ci and an application user with SELECT, INSERT, UPDATE and DELETE on that database. As database owner import the supplied schema.sql through phpMyAdmin. To reproduce it from backend/database/fitness-planner.sql, take the six CREATE TABLE statements and only the INSERT INTO exercises statement. This avoids demo accounts, sample history and hardcoded database selection. Expect six tables, seven foreign keys and seven exercises.
+3. Extract site.zip directly into the domain document root or a subdirectory. Keep both .htaccess files. The ZIP contains the installed Composer runtime. For a source build run `composer install --working-dir=backend --no-dev --prefer-dist --optimize-autoloader` and upload the root .htaccess, frontend and backend excluding database scripts, local config and generated logs. Keep tests, SQL, repository metadata and project notes outside the web root.
+4. On the server copy backend/config/config.example.php to backend/config/config.php. Use the host-provided database hostname, port, full database name, username and password. Generate a fresh jwt_secret with `php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'` in a private terminal. Set meal_api_key to your authorized key. Restrict config access to the account and PHP. Give PHP write access to backend/logs. Force HTTPS using the hosting panel. Serve frontend and backend as siblings on one origin. The relative API and Swagger URLs require no CORS exception.
+5. Before opening registration to others, register your own account and verify its ID and email in phpMyAdmin. Edit that row's role to Admin and log in again. Never run enable-demo-accounts.php or the development test suites on a public database.
+6. Open the site root, backend/docs/ and backend/docs/openapi.yaml. Check that backend/config/config.php and backend/logs/info.log return 403 and anonymous backend/api/auth/me returns 401. Verify login, a profile refresh, an ordinary user's plan and session, Admin-only actions, recipe cards and logs. Check the Authorization header reaches PHP if protected calls fail. Swagger assets require access to unpkg.com.
+
+## Milestone 5 - run Forma locally
 
 Forma is a single-page fitness planner for building routines, logging workouts, and tracking training progress. The SPA uses authenticated AJAX requests to the FlightPHP API, which stores data in MySQL.
 
 1. Start Apache and MySQL in XAMPP. Place the repository under the Apache document root and enable `mod_rewrite` and `AllowOverride All` for the project directory.
-2. For a fresh database, import `backend/database/fitness-planner.sql` in phpMyAdmin at <http://localhost/phpmyadmin/>. If you already imported the Milestone 2 or 3 database, keep it. Milestone 4 uses the same schema.
+2. For a fresh database, import `backend/database/fitness-planner.sql` in phpMyAdmin at <http://localhost/phpmyadmin/>. If you already imported the Milestone 2 or 3 database, keep it. Milestone 5 uses the same schema.
 3. Copy `backend/config/config.example.php` to `backend/config/config.php` if you are setting up a new installation. Set the local MySQL connection values. Generate a private JWT secret with `C:\xampp\php\php.exe -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'` and put the result in `jwt_secret`. Add that key to your existing config if you are upgrading. TheMealDB uses its educational key `1` by default. Set `meal_api_key` in the private config if using another key.
 4. Run `composer install --working-dir=backend` from the repository root. Composer installs FlightPHP and Firebase PHP-JWT. The backend needs PHP with PDO MySQL, cURL, OpenSSL, and mbstring.
 5. To enable the two local test accounts, run the commands below in PowerShell. The script only enables matching locked seed accounts. Use these accounts for local classroom testing.
@@ -57,6 +70,10 @@ C:\xampp\php\php.exe tests/api.php
 The browser suite uses Playwright and a Chromium browser. Install Playwright outside the project or point `FORMA_PLAYWRIGHT_PATH` at an existing installation. Set `FORMA_BROWSER` to a local Chromium executable if using one, then run `node tests/frontend.cjs`. Set `FORMA_URL` if your local project has another URL. See [testing results](docs/TESTING.md) for what was exercised.
 
 The sections below preserve the setup and feature notes for Milestones 1–3.
+
+## Historical notes for Milestones 1 through 3
+
+Use the instructions above for the current application. The sections below describe older submissions.
 
 ## Milestone 1
 
@@ -240,3 +257,20 @@ For manual tests, open Swagger, expand an operation, click **Try it out**, edit 
 Check invalid input (empty name, invalid email, zero sets, negative weight, impossible date, missing foreign key), malformed JSON, and nonexistent IDs. Confirm 400/404 and friendly JSON. Open `/api/meals/recovery` to demonstrate a live external request. The CLI API suite additionally simulates upstream connection, status, JSON and payload failures without exposing any production test switches.
 
 Actual results and the known intermittent pre-existing frontend chart timing issue are recorded in [docs/TESTING.md](docs/TESTING.md). No deployed application exists yet; hosting remains M5. No GitHub submission actions were performed for M3.
+
+## Live Deployment
+
+Live website: https://forma-fitness.freedev.app/
+
+Hosting: InfinityFree
+Database: Hosted MySQL
+External API: TheMealDB
+
+## Milestone 5
+
+- Maintain the frontend MVC structure.
+- Apply client-side and server-side validation.
+- Keep database credentials and JWT secrets out of Git.
+- Test authentication, CRUD operations, and external API functionality after changes.
+- Maintain compatibility with InfinityFree hosting.
+- Keep the README and API documentation up to date.

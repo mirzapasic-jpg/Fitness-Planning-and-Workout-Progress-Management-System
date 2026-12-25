@@ -18,6 +18,31 @@ const FitnessData = (() => {
   const today = () =>
     new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Sarajevo" }).format(new Date());
 
+  const resources = {
+    user: "users", profile: "auth/me", exercise: "exercises", plan: "workout-plans",
+    assignment: "plan-exercises", session: "workout-sessions", log: "exercise-logs",
+  };
+
+  async function template(page) {
+    const response = await fetch(`views/${page}.html`);
+    if (!response.ok) throw new Error("Could not load this page.");
+    return response.text();
+  }
+
+  function register({ name, email, password }) {
+    return request("auth/register", {
+      method: "POST", body: { name, email, password }, publicRequest: true,
+    });
+  }
+
+  function save(type, id, body) {
+    const path = type === "profile" || !id ? resources[type] : `${resources[type]}/${id}`;
+    return request(path, { method: id ? "PUT" : "POST", body });
+  }
+
+  const remove = (type, id) => request(`${resources[type]}/${id}`, { method: "DELETE" });
+  const recoveryMeals = () => request("meals/recovery");
+
   function clearSession() {
     sessionStorage.removeItem(tokenKey);
     state.user = null;
@@ -98,5 +123,5 @@ const FitnessData = (() => {
     };
   }
 
-  return { state, signedIn, clearSession, request, login, refresh, user, logs, plans, today, stats };
+  return { state, signedIn, clearSession, request, template, register, save, remove, recoveryMeals, login, refresh, user, logs, plans, today, stats };
 })();

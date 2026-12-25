@@ -16,6 +16,14 @@ async function main() {
   const browser = await chromium.launch({ executablePath: process.env.FORMA_BROWSER || undefined });
   const page = await browser.newPage({ viewport: { width: 1350, height: 850 } });
   const errors = [];
+  page.on("response", response => {
+    if (response.status() >= 400 && ![401, 503].includes(response.status()))
+      errors.push(response.status() + " " + response.url());
+  });
+  page.on("console", message => {
+    if (message.type() === "error" && !/Failed to load resource.*(401|503)/.test(message.text()))
+      errors.push(message.text());
+  });
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("dialog", (dialog) => dialog.accept());
   const client = page.request;
@@ -89,6 +97,8 @@ async function main() {
     await row(exercise).getByText("Core").waitFor();
     await logout();
     await go("register", "#registerForm");
+    await form("#registerForm", { name: "   ", email, password: userPassword, confirmation: userPassword });
+    assert(await page.locator("#registerName").evaluate(field => field.validity.customError));
     await form("#registerForm", {
       name: "Browser Test", email, password: userPassword, confirmation: userPassword,
     });
@@ -106,6 +116,8 @@ async function main() {
     await row(exercise).getByText("Core").waitFor();
 
     await go("profile", "#profileData dl");
+    await page.reload();
+    await page.locator("#profileData dl").waitFor();
     await save("profile", null, { fitness_goal: "Improve strength" });
     await page.getByText("Improve strength").waitFor();
 

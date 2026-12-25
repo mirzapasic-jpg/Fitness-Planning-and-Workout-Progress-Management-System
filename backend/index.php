@@ -1,5 +1,6 @@
 <?php
 ini_set('display_errors', '0');
+header('Cache-Control: no-store');
 date_default_timezone_set('Europe/Sarajevo');
 
 require_once __DIR__ . '/middleware/RequestLogMiddleware.php';
@@ -27,7 +28,7 @@ try {
         Flight::json(['error' => 'Endpoint not found.'], 404);
     });
     Flight::route('GET /', function () {
-        Flight::json(['message' => 'Forma Milestone 4 API', 'documentation' => 'docs/']);
+        Flight::json(['message' => 'Forma Milestone 5 API', 'documentation' => 'docs/']);
     });
     foreach (['auth', 'users', 'exercises', 'workout-plans', 'plan-exercises', 'workout-sessions', 'exercise-logs', 'meals'] as $route) {
         require __DIR__ . '/routes/' . $route . '.php';

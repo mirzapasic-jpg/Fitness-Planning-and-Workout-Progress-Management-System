@@ -7,32 +7,28 @@
       id="registerName"
       name="name"
       required
-      minlength="2"
-      maxlength="80"
+      maxlength="100"
       autocomplete="name"
     /><label for="registerEmail">Email</label
     ><input
       id="registerEmail"
       name="email"
-      type="email"
+      type="email" maxlength="254"
       required
-      maxlength="120"
       autocomplete="email"
     /><label for="registerPassword">Password</label
     ><input
       id="registerPassword"
       name="password"
-      type="password"
+      type="password" minlength="8" maxlength="72"
       required
-      minlength="8"
       autocomplete="new-password"
     /><label for="confirmPassword">Confirm password</label
     ><input
       id="confirmPassword"
       name="confirmation"
-      type="password"
+      type="password" minlength="8" maxlength="72"
       required
-      minlength="8"
       autocomplete="new-password"
     />
     <p id="authError" class="error" role="alert"></p>
