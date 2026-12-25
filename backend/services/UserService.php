@@ -53,8 +53,8 @@ class UserService extends BaseService
         }
         if ($creating || array_key_exists('password', $data)) {
             $password = $data['password'] ?? null;
-            if (!is_string($password) || strlen($password) < 8 || strlen($password) > 72 || str_contains($password, "\0")) {
-                throw new InvalidArgumentException('Password must be between 8 and 72 bytes.');
+            if (!is_string($password) || mb_strlen($password) < 8 || !preg_match('/[^\s\x{FEFF}]/u', $password) || strlen($password) > 72 || str_contains($password, "\0")) {
+                throw new InvalidArgumentException('Password must be at least 8 characters, include a non-space character and fit in 72 UTF-8 bytes.');
             }
             $data['password_hash'] = password_hash($password, PASSWORD_DEFAULT);
             unset($data['password']);
@@ -65,13 +65,13 @@ class UserService extends BaseService
     protected function validate(array $data): array
     {
         $this->text($data, 'name', 100);
-        $this->text($data, 'email', 255);
+        $this->text($data, 'email', 254);
         $data['email'] = strtolower($data['email']);
         if (!filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
             throw new InvalidArgumentException('Provide a valid email address.');
         }
         $this->text($data, 'password_hash', 255);
-        $data['role'] = $data['role'] ?? 'User';
+        $data += ['role' => 'User'];
         if (!in_array($data['role'], ['User', 'Admin'], true)) {
             throw new InvalidArgumentException('role must be User or Admin.');
         }

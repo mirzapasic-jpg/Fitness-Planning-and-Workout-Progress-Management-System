@@ -162,6 +162,9 @@ try {
     expectStatus('PUT', '/api/exercise-logs/' . $log['id'], 400, ['weight_kg' => []]);
     expectStatus('PUT', '/api/users/' . $user['id'], 400, ['password_hash' => 'plaintext']);
     expectStatus('PUT', '/api/users/' . $user['id'], 400, ['role' => 'Manager']);
+    foreach (['name' => "\u{00A0}", 'password' => '        ', 'role' => null, 'height_cm' => '1.00000001'] as $key => $bad) {
+        expectStatus('PUT', '/api/users/' . $user['id'], 400, [$key => $bad]);
+    }
     expectStatus('PUT', '/api/users/' . $user['id'], 400, ['age' => 0]);
     expectStatus('PUT', '/api/users/' . $user['id'], 400, ['height_cm' => -1]);
     expectStatus('PUT', '/api/exercises/' . $exercise['id'], 400, ['name' => str_repeat('x',101)]);
@@ -177,6 +180,9 @@ try {
     $registration = ['name' => 'M4 Test Registration', 'email' => "register-$token@example.test", 'password' => 'Registration-test-123!'];
     $bearer = null;
     expectStatus('POST', '/api/auth/register', 400, $registration + ['role' => 'Admin']);
+    foreach (['name' => "\u{00A0}", 'password' => '        ', 'fitness_goal' => null, 'email' => 'bad@'] as $field => $value) {
+        expectStatus('POST', '/api/auth/register', 400, array_replace($registration, [$field => $value]));
+    }
     $regular = expectStatus('POST', '/api/auth/register', 201, $registration);
     $created[] = ['users', $regular['id']];
     check($regular['role'] === 'User' && !isset($regular['password_hash']), 'registration forces User and omits password hash');
