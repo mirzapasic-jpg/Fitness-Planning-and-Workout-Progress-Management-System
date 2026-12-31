@@ -79,7 +79,10 @@ abstract class BaseService
         if (!is_string($value)) {
             throw new InvalidArgumentException("$field must be text.");
         }
-        $value = trim($value);
+        if (str_contains($value, "\0")) {
+            throw new InvalidArgumentException("$field contains an invalid character.");
+        }
+        $value = preg_replace('/^[\s\x{FEFF}]+|[\s\x{FEFF}]+$/u', '', $value);
         if ((!$allowEmpty && $value === '') || mb_strlen($value) > $max || strlen($value) > 65535) {
             throw new InvalidArgumentException("$field is empty or too long (maximum $max characters).");
         }
@@ -93,11 +96,11 @@ abstract class BaseService
             $data[$field] = null;
             return;
         }
-        if (is_string($value) && is_numeric($value)) {
+        if (is_string($value) && preg_match('/^-?[0-9]+(?:\.[0-9]+)?$/D', $value)) {
             $value += 0;
         }
         if ((!is_int($value) && !is_float($value)) || !is_finite((float) $value) || $value < $min || $value > $max ||
-            ($integer && floor($value) != $value) || (!$integer && abs($value * 100 - round($value * 100)) > 0.00001)) {
+            ($integer && floor($value) != $value) || (!$integer && abs($value * 100 - round($value * 100)) > 0.000000001)) {
             throw new InvalidArgumentException("$field must be a number between $min and $max" . ($integer ? ' with no fraction.' : ' with at most two decimal places.'));
         }
         $data[$field] = $integer ? (int) $value : $value;

@@ -15,7 +15,7 @@ class RequestLogMiddleware
         register_shutdown_function(function () {
             $status = http_response_code() ?: 200;
             self::write('info', $status);
-            if (in_array($status, [401, 403], true)) {
+            if ($status >= 400) {
                 self::write('error', $status);
             }
         });

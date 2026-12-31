@@ -178,3 +178,13 @@ Tested with XAMPP Apache, PHP 8.2, the existing MariaDB development database, an
 | Git exclusions | `git check-ignore` confirmed the private config, both generated logs, and Composer vendor files. |
 
 The browser and HTTP suites used temporary records. Tests can advance auto-increment counters. A fresh database import and real-device browser testing remain manual checks. The existing database was used for this run.
+
+## Milestone 5 - 2026-12-25
+
+- XAMPP Apache, PHP and isolated MariaDB 10.4.32 on loopback port 33385. The default XAMPP MariaDB process exited during startup and reported a tablespace ID mismatch in mysql.innodb_index_stats. No repair or import into the original database was attempted. The test installation used a fresh SQL import, disposable configuration and local demo fixtures.
+- PHP lint passed for 36 project and test files. Node syntax checks passed for the six SPA scripts and browser test.
+- tests/dao.php passed 98 checks and rolled back. tests/api.php passed 441 checks with cleanup, including six-entity CRUD, bad payloads, ownership, roles, JWT expiry, private logging and provider failure handling. Live TheMealDB returned HTTP 200. Initial failures identified a login compatibility regression and missing provider diagnostics. Both were corrected before the final run.
+- tests/frontend.cjs passed in Edge via Playwright. Covered registration including whitespace rejection, wrong and valid credentials, logout, profile reload, expired session, both roles, CRUD, dashboard and charts, meal retry and a 375 px workout log. No unexpected HTTP error responses, console errors or uncaught page exceptions in the final suite. Expected 401 and 503 responses are excluded from error collection.
+- Swagger UI rendered 36 operations with no displayed parsing errors. Apache served the backend and documentation, denied private config and log access with 403 and returned 401 for anonymous profile access. Corrected a Windows redirect issue and verified the root redirected to frontend/ with final HTTP 200.
+- Extracted site.zip under a second local Apache path. Imported schema.sql into a separate empty database and counted six tables, seven foreign keys, seven exercises and zero initial users. Registration, login, authenticated profile, exercise list and three live meal suggestions worked there.
+- No public hosting account, remote database or domain was connected. Hosted TLS, permissions, authentication, external connectivity and public URLs remain unverified. The original XAMPP database still needs diagnosis before using that installation.

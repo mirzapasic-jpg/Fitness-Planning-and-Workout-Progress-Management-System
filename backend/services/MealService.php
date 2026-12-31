@@ -46,7 +46,10 @@ class MealService
                 'note' => 'Chicken recipe ideas for Fuel your recovery. Nutritional values and dietary suitability are not provided.'];
         } catch (Throwable $exception) {
             RequestLogMiddleware::write('info', 503, 'TheMealDB request unsuccessful');
-            RequestLogMiddleware::write('error', 503, 'TheMealDB request failed');
+            // Only log our own provider diagnostics, never the URL, response body or key.
+            $reason = $exception instanceof RuntimeException
+                ? $exception->getMessage() : 'Invalid recipe response.';
+            RequestLogMiddleware::write('error', 503, 'TheMealDB request failed: ' . $reason);
             throw new RuntimeException('Meal suggestions are temporarily unavailable. Please try again later.', 503);
         }
     }

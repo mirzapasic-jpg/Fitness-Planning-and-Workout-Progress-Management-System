@@ -13,7 +13,7 @@ class AuthService
             throw new InvalidArgumentException('Registration accepts name, email, password and fitness goal.');
         }
         $data['role'] = 'User';
-        $data['fitness_goal'] = $data['fitness_goal'] ?? 'Build fitness';
+        $data += ['fitness_goal' => 'Build fitness'];
         $user = (new UserService())->createAccount($data);
         RequestLogMiddleware::$user = $user;
         RequestLogMiddleware::write('info', 201, 'Registration successful');
@@ -25,7 +25,7 @@ class AuthService
         $users = new UserService();
         $email = $data['email'] ?? null;
         $password = $data['password'] ?? null;
-        $user = is_string($email) && is_string($password) && strlen($password) <= 72
+        $user = is_string($email) && filter_var(trim($email), FILTER_VALIDATE_EMAIL) && is_string($password) && strlen($password) <= 72
             && !str_contains($password, "\0") ? $users->verifyLogin($email, $password) : null;
         if (!$user) {
             RequestLogMiddleware::write('error', 401, 'Login failed');

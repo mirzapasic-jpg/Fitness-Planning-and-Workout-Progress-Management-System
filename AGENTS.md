@@ -120,3 +120,12 @@ Database: MySQL using PDO
 - Handle 401 and 403 responses appropriately.
 - Handle external API failures without interrupting the application.
 - Keep credentials, JWT secrets and API keys outside Git.
+
+## Milestone 5
+
+- Maintain the frontend MVC architecture.
+- Apply client-side and server-side validation.
+- Maintain compatibility with InfinityFree hosting.
+- Keep database credentials and JWT secrets outside Git.
+- Test deployed functionality and external API integration.
+- Keep deployment information in README.md.

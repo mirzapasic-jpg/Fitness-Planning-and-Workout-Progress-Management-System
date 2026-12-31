@@ -1,0 +1,4 @@
+Options -Indexes
+RewriteEngine On
+RewriteRule ^$ %{REQUEST_URI}frontend/ [R=302,L]
+RewriteRule ^(?:\.git|docs|tests)(?:/|$)|^(?:\.|README\.md|AGENTS\.md) [F,NC,L]
